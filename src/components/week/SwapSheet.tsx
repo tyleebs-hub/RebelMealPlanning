@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { dayLabel, type Day, type Meal } from "@/lib/week";
 import { swapSlot, applySwap } from "@/app/week/[start]/ai-actions";
 import type { Swaps } from "@/lib/ai/validate";
+import { RecipePreviewSheet } from "@/components/RecipePreviewSheet";
 
 const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
 
@@ -25,6 +26,7 @@ export function SwapSheet({
   const [swaps, setSwaps] = useState<Swaps | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<Swaps["options"][number] | null>(null);
   const [pending, startT] = useTransition();
   const router = useRouter();
 
@@ -46,13 +48,14 @@ export function SwapSheet({
     fetchSwaps();
   };
 
-  const pick = (recipeId: string, multiplier: number) => {
-    startT(async () => {
+  const pick = (recipeId: string, multiplier: number) =>
+    new Promise<void>((resolve) => startT(async () => {
       await applySwap(start, day, meal, recipeId, multiplier);
+      setPreview(null);
       setOpen(false);
       router.refresh();
-    });
-  };
+      resolve();
+    }));
 
   return (
     <>
@@ -94,21 +97,31 @@ export function SwapSheet({
                   )}
                   <ul className="flex flex-col gap-2">
                     {swaps.options.map((o) => (
-                      <li key={o.recipeId}>
+                      <li key={o.recipeId} className="flex items-stretch overflow-hidden rounded-lg border border-[var(--rule)]">
                         <button
-                          onClick={() => pick(o.recipeId, o.multiplier)}
+                          type="button"
+                          onClick={() => setPreview(o)}
                           disabled={pending}
-                          className="w-full rounded-lg border border-[var(--rule)] px-3 py-2 text-left hover:border-[var(--ink2)] disabled:opacity-50"
+                          className="min-w-0 flex-1 px-3 py-2 text-left hover:bg-[var(--rule2)] disabled:opacity-50"
                         >
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="font-medium">{o.title}</span>
+                            <span className="font-medium underline decoration-[var(--rule)] underline-offset-2">{o.title}</span>
                             {o.multiplier > 1 && <span className="font-mono text-[11px] text-[var(--ink2)]">×{o.multiplier}</span>}
                           </div>
                           {o.rationale && <div className="text-xs text-[var(--ink2)]">{o.rationale}</div>}
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => pick(o.recipeId, o.multiplier)}
+                          disabled={pending}
+                          className="shrink-0 border-l border-[var(--rule)] px-3 text-sm font-medium hover:bg-[var(--rule2)] disabled:opacity-50"
+                        >
+                          Use
+                        </button>
                       </li>
                     ))}
                   </ul>
+                  <p className="mt-1.5 text-xs text-[var(--ink2)]">Tap a dish to see the recipe first.</p>
 
                   <div className="mt-3">
                     <div className={`${EYEBROW} mb-1`}>Not quite? Say why and ask again</div>
@@ -132,6 +145,16 @@ export function SwapSheet({
                 </>
               )}
             </div>
+
+            {preview && (
+              <RecipePreviewSheet
+                source={{ kind: "library", recipeId: preview.recipeId, title: preview.title }}
+                multiplier={preview.multiplier}
+                context={[`Instead of the current ${dayLabel(day)} ${meal}`, preview.rationale].filter(Boolean).join(". ")}
+                action={{ label: "Use this instead", run: () => pick(preview.recipeId, preview.multiplier) }}
+                onClose={() => setPreview(null)}
+              />
+            )}
           </div>
         </div>
       )}

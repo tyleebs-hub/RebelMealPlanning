@@ -200,6 +200,14 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
     .filter(([, n]) => n >= 4)
     .map(([id, n]) => ({ title: eventById.get(id)?.recipe.title ?? "a cook", count: n }));
 
+  const autoFill = (
+    <form action={autoFillLunches.bind(null, start)}>
+      <button className="rounded-lg border border-[var(--rule)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--rule2)]">
+        Auto-fill lunches
+      </button>
+    </form>
+  );
+
   return (
     <>
       <AppHeader active="week" />
@@ -263,17 +271,14 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
 
       {/* The week — tap a slot to fill it */}
       <section className="mt-8">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className={EYEBROW}>The week</h2>
-          <div className="flex items-center gap-2">
-            {isAiConfigured && <GeneratePlan start={start} />}
-            <form action={autoFillLunches.bind(null, start)}>
-              <button className="rounded-lg border border-[var(--rule)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--rule2)]">
-                Auto-fill lunches
-              </button>
-            </form>
+        {isAiConfigured ? (
+          <GeneratePlan start={start} title="The week">{autoFill}</GeneratePlan>
+        ) : (
+          <div className="flex items-center justify-between gap-2">
+            <h2 className={EYEBROW}>The week</h2>
+            {autoFill}
           </div>
-        </div>
+        )}
         <WeekGrid start={start} days={days} cooks={pickerCooks} recipes={pickerRecipes} sauces={SAUCE_ROTATION} aiEnabled={isAiConfigured} />
       </section>
 

@@ -7,7 +7,9 @@ export const AI_MODEL = "claude-sonnet-5-5";
 let cached: Anthropic | null = null;
 function client(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set");
-  if (!cached) cached = new Anthropic();
+  // Streamed calls finish in ~10-20s. A stalled connection fails after 90s and
+  // is retried once, instead of hanging on the SDK's 10-minute default.
+  if (!cached) cached = new Anthropic({ timeout: 90_000, maxRetries: 1 });
   return cached;
 }
 
@@ -18,6 +20,20 @@ const FALLBACK = {
   betas: ["server-side-fallback-2026-07-01"],
   fallbacks: "default" as const,
 };
+
+// Turn network failures (timeouts, dropped connections) into a readable message
+// instead of SDK text like "terminated" or "Request timed out.".
+async function friendly<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    if (e instanceof Anthropic.APIConnectionTimeoutError) throw new Error("The AI took too long to answer. Try again.");
+    if (e instanceof Anthropic.APIConnectionError || (e instanceof Anthropic.AnthropicError && !(e instanceof Anthropic.APIError))) {
+      throw new Error("Lost the connection to the AI. Try again.");
+    }
+    throw e;
+  }
+}
 
 export type ToolDef = {
   name: string;
@@ -41,7 +57,9 @@ export async function structuredOutput<T>(opts: {
   const c = client();
 
   const runOnce = async (extra?: string): Promise<unknown> => {
-    const res = await c.beta.messages.create({
+    // Streamed (then collected): a long silent non-streamed request can stall on
+    // the connection for minutes.
+    const res = await friendly(() => c.beta.messages.stream({
       model: AI_MODEL,
       // Thinking counts toward max_tokens, so leave room beyond the JSON itself.
       max_tokens: 16000,
@@ -54,7 +72,7 @@ export async function structuredOutput<T>(opts: {
       messages: [
         { role: "user", content: extra ? `${opts.userContent}\n\n${extra}` : opts.userContent },
       ],
-    });
+    }).finalMessage());
     if (res.stop_reason === "refusal") throw new Error("The planner declined this request. Try again.");
     if (res.stop_reason === "max_tokens") throw new Error("The planner ran out of room before finishing. Try again.");
     const text = res.content
@@ -89,7 +107,7 @@ export async function chatComplete(opts: {
   messages: ChatMessage[];
   tool?: ToolDef;
 }): Promise<{ text: string; toolInput: unknown | null }> {
-  const res = await client().beta.messages.create({
+  const res = await friendly(() => client().beta.messages.stream({
     model: AI_MODEL,
     max_tokens: 8000,
     output_config: { effort: "low" }, // brainstorm chat: quick replies
@@ -100,7 +118,7 @@ export async function chatComplete(opts: {
     ],
     messages: opts.messages,
     ...(opts.tool ? { tools: [opts.tool as unknown as Anthropic.Beta.BetaTool] } : {}),
-  });
+  }).finalMessage());
   if (res.stop_reason === "refusal") {
     return { text: "Sorry, I can't help with that one. Try asking another way.", toolInput: null };
   }

@@ -100,7 +100,7 @@ export function WeekGrid({
 
   return (
     <>
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveMeal(null)}>
+      <DndContext id="week-grid" sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveMeal(null)}>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
         {days.map((d) => (
           <div key={d.day} className="rounded-xl border border-[var(--rule)] bg-[var(--card)] p-3">
