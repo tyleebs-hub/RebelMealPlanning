@@ -17,6 +17,7 @@ import { loadPrices } from "@/lib/cost-data";
 import { ScaledIngredients } from "@/components/ScaledIngredients";
 import { currentSession } from "@/lib/session";
 import { StarRating } from "@/components/StarRating";
+import { LibraryBackLink } from "@/components/LibraryBackLink";
 import { loadRatings } from "@/lib/ratings";
 import { dateLabelIso, tzFor } from "@/lib/week";
 
@@ -36,7 +37,7 @@ export default async function RecipeDetailPage({
   if (!isSupabaseConfigured || !supabase) {
     return (
       <main className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
-        <BackLink />
+        <LibraryBackLink />
         <div className="mt-6 rounded-xl border border-amber-400/60 bg-amber-50 p-5 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
           Supabase not connected yet. See{" "}
           <code className="font-mono">.env.local.example</code>.
@@ -84,7 +85,7 @@ export default async function RecipeDetailPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <BackLink />
+      <LibraryBackLink />
 
       <div className="mt-4 overflow-hidden rounded-xl border border-[var(--rule)]">
         <DishArt imageUrl={imageUrl} title={r.title} hue={hueForRecipe(r.id)} tall />
@@ -181,16 +182,5 @@ export default async function RecipeDetailPage({
       </div>
       </main>
     </>
-  );
-}
-
-function BackLink() {
-  return (
-    <Link
-      href="/recipes"
-      className="text-sm text-[var(--ink2)] transition-colors hover:text-[var(--ink)]"
-    >
-      ← All recipes
-    </Link>
   );
 }
