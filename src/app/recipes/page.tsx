@@ -4,6 +4,7 @@ import type { Recipe } from "@/lib/types";
 import { RecipeLibraryGrid } from "@/components/RecipeLibraryGrid";
 import { currentHousehold } from "@/lib/session";
 import { tzFor } from "@/lib/week";
+import { loadCookHistory } from "@/lib/cook-history";
 import { Icon } from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +50,8 @@ export default async function RecipesPage() {
     }
   }
 
+  const timesCooked = Object.fromEntries((await loadCookHistory(household)).map((h) => [h.id, h.times]));
+
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-5 sm:py-8">
       <header className="mb-4 flex items-center justify-between gap-3">
@@ -75,7 +78,7 @@ export default async function RecipesPage() {
       )}
 
       {isSupabaseConfigured && !loadError && recipes.length > 0 && (
-        <RecipeLibraryGrid recipes={recipes} tz={tzFor(household)} />
+        <RecipeLibraryGrid recipes={recipes} timesCooked={timesCooked} tz={tzFor(household)} />
       )}
     </main>
   );

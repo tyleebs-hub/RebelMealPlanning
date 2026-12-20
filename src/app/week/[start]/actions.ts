@@ -7,7 +7,8 @@ import { weekIdForStart, loadWeek } from "@/lib/week-data";
 import { currentSession, requireAuth, requireHousehold } from "@/lib/session";
 import { signSession } from "@/lib/auth";
 import { loadHouseholdConfig } from "@/lib/household";
-import { DAYS, assignLunches, earliestLunchIndex, type Day, type LunchSource, type Meal, type Slot } from "@/lib/week";
+import { DAYS, earliestLunchIndex, rebalanceLunches, type Day, type LunchSource, type Meal, type Slot } from "@/lib/week";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchRecipeFromUrl } from "@/app/recipes/new/actions";
 import { parseIngredient } from "@/lib/ingredient-parse";
 
@@ -73,6 +74,7 @@ export async function pickCook(start: string, day: Day, meal: Meal, recipeId: st
   const kind = meal === "dinner" ? "dinner" : "prep";
   const sb = getSupabaseAdmin();
   const weekId = await weekIdForStart(sb, start, household);
+  await dropCookAt(sb, weekId, day, meal);
   const { data: ce, error } = await sb
     .from("cook_events")
     .insert({ week_id: weekId, recipe_id: recipeId, multiplier: 1, day, kind })
@@ -83,7 +85,7 @@ export async function pickCook(start: string, day: Day, meal: Meal, recipeId: st
     { week_id: weekId, day, meal, fill_type: "cook", cook_event_id: ce.id, out_label: null, sauce: null },
     { onConflict: "week_id,day,meal" },
   );
-  revalidate(start);
+  await syncLunches(start);
 }
 
 // Custom plan on a slot: a name + flat cost + servings (e.g. Dominos, $25, 6).
@@ -94,7 +96,7 @@ export async function addCustomMeal(
   day: Day,
   meal: Meal,
   name: string,
-  cost: number,
+  cost: number | null, // null: just a name; keep any cost it already has
   servings: number,
 ) {
   const household = await requireHousehold();
@@ -102,7 +104,7 @@ export async function addCustomMeal(
   if (!title) return;
   const sb = getSupabaseAdmin();
   const weekId = await weekIdForStart(sb, start, household);
-  const flat = Math.max(0, Number(cost) || 0);
+  const flat = cost == null ? null : Math.max(0, Number(cost) || 0);
   const base = Math.max(1, Math.round(Number(servings) || 1));
 
   const { data: existing } = await sb
@@ -116,17 +118,18 @@ export async function addCustomMeal(
   if (existing) {
     recipeId = existing.id as string;
     const types = new Set([...(((existing.meal_types as string[]) ?? [])), meal]);
-    await sb.from("recipes").update({ flat_cost: flat, base_servings: base, reheats_well: true, meal_types: [...types] }).eq("id", recipeId);
+    await sb.from("recipes").update(flat == null ? { meal_types: [...types] } : { flat_cost: flat, base_servings: base, reheats_well: true, meal_types: [...types] }).eq("id", recipeId);
   } else {
     const { data: rec } = await sb
       .from("recipes")
-      .insert({ title, meal_types: [meal], base_servings: base, flat_cost: flat, reheats_well: true, source_name: "Custom", household_id: household })
+      .insert({ title, meal_types: [meal], base_servings: base, flat_cost: flat ?? 0, reheats_well: flat != null, source_name: "Custom", household_id: household })
       .select("id")
       .single();
     if (!rec) return;
     recipeId = rec.id as string;
   }
 
+  await dropCookAt(sb, weekId, day, meal);
   const kind = meal === "dinner" ? "dinner" : "prep";
   const { data: ce } = await sb
     .from("cook_events")
@@ -139,15 +142,14 @@ export async function addCustomMeal(
       { onConflict: "week_id,day,meal" },
     );
   }
-  await autoFillLunches(start);
-  revalidate(start);
+  await syncLunches(start);
 }
 
 export async function setMultiplier(start: string, cookEventId: string, multiplier: number) {
   await requireAuth();
   const sb = getSupabaseAdmin();
   await sb.from("cook_events").update({ multiplier: clampMultiplier(multiplier) }).eq("id", cookEventId);
-  revalidate(start);
+  await syncLunches(start);
 }
 
 export async function deleteCookEvent(start: string, cookEventId: string) {
@@ -155,7 +157,7 @@ export async function deleteCookEvent(start: string, cookEventId: string) {
   const sb = getSupabaseAdmin();
   // Cascades to slots that pointed at it (see schema on delete cascade).
   await sb.from("cook_events").delete().eq("id", cookEventId);
-  revalidate(start);
+  await syncLunches(start);
 }
 
 // Assign a leftover lunch (or dinner) slot to a cook event, with optional sauce.
@@ -170,6 +172,7 @@ export async function assignLeftover(formData: FormData) {
 
   const sb = getSupabaseAdmin();
   const weekId = await weekIdForStart(sb, start, household);
+  await dropCookAt(sb, weekId, day, meal, cookEventId); // never the cook being eaten
   await sb.from("slots").upsert(
     {
       week_id: weekId,
@@ -194,6 +197,7 @@ export async function setOut(formData: FormData) {
 
   const sb = getSupabaseAdmin();
   const weekId = await weekIdForStart(sb, start, household);
+  await dropCookAt(sb, weekId, day, meal);
   await sb.from("slots").upsert(
     {
       week_id: weekId,
@@ -281,7 +285,7 @@ export async function moveSlot(
     await place(srcCopy, to.day);
     await sb.from("slots").delete().eq("week_id", weekId).eq("day", from.day).eq("meal", from.meal);
   }
-  revalidate(start);
+  await syncLunches(start);
 }
 
 export async function clearSlot(start: string, day: Day, meal: Meal) {
@@ -292,13 +296,13 @@ export async function clearSlot(start: string, day: Day, meal: Meal) {
   revalidate(start);
 }
 
-// Auto-fill empty lunch slots from reheatable cook events with spare servings,
-// preferring the event with the most available. See CLAUDE.md.
-export async function autoFillLunches(start: string) {
+// Keep the week's lunches in step with what's cooked: drop leftover lunches a
+// cook can no longer cover, then fill open lunch days from spare servings. Runs
+// after every change to the cooking, so lunches never need a button.
+export async function syncLunches(start: string) {
   const household = await requireHousehold();
-  const cfg = await loadHouseholdConfig(household);
   const sb = getSupabaseAdmin();
-  const weekId = await weekIdForStart(sb, start, household);
+  const [cfg, weekId] = await Promise.all([loadHouseholdConfig(household), weekIdForStart(sb, start, household)]);
 
   const [{ data: cookEvents }, { data: slots }] = await Promise.all([
     sb
@@ -308,16 +312,31 @@ export async function autoFillLunches(start: string) {
     sb.from("slots").select("day,meal,fill_type,cook_event_id").eq("week_id", weekId),
   ]);
 
-  const newSlots = assignLunches(
+  const { remove, add } = rebalanceLunches(
     (cookEvents ?? []) as unknown as LunchSource[],
     (slots ?? []) as Pick<Slot, "day" | "meal" | "fill_type" | "cook_event_id">[],
     cfg,
-  ).map(({ day, cookId }) => ({ week_id: weekId, day, meal: "lunch" as Meal, fill_type: "leftover", cook_event_id: cookId }));
-
-  if (newSlots.length > 0) {
-    await sb.from("slots").upsert(newSlots, { onConflict: "week_id,day,meal" });
+  );
+  if (remove.length > 0) {
+    await sb.from("slots").delete().eq("week_id", weekId).eq("meal", "lunch").in("day", remove);
+  }
+  if (add.length > 0) {
+    await sb.from("slots").upsert(
+      add.map(({ day, cookId }) => ({ week_id: weekId, day, meal: "lunch" as Meal, fill_type: "leftover", cook_event_id: cookId })),
+      { onConflict: "week_id,day,meal" },
+    );
   }
   revalidate(start);
+}
+
+// Before a slot gets new contents: if it holds a cook, remove that cook (and the
+// lunches riding on it). Otherwise the old meal lingers off-screen, still in the
+// grocery list and the week's cost.
+async function dropCookAt(sb: SupabaseClient, weekId: string, day: Day, meal: Meal, keepId?: string) {
+  const { data } = await sb.from("slots").select("fill_type,cook_event_id").eq("week_id", weekId).eq("day", day).eq("meal", meal).maybeSingle();
+  if (data?.fill_type === "cook" && data.cook_event_id && data.cook_event_id !== keepId) {
+    await sb.from("cook_events").delete().eq("id", data.cook_event_id);
+  }
 }
 
 // ---- suggestions & voting ---------------------------------------------------

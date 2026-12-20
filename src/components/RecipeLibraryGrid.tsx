@@ -28,6 +28,7 @@ function filtersFromParams(sp: URLSearchParams): RecipeFilters {
     maxTime: Number.isFinite(time) && time > 0 ? time : null,
     kids: sp.get("kids") === "1",
     reheats: sp.get("reheats") === "1",
+    cooked: sp.get("cooked") === "1",
   };
 }
 
@@ -38,12 +39,21 @@ function paramsFrom(f: RecipeFilters, limit: number): string {
   if (f.maxTime != null) sp.set("time", String(f.maxTime));
   if (f.kids) sp.set("kids", "1");
   if (f.reheats) sp.set("reheats", "1");
+  if (f.cooked) sp.set("cooked", "1");
   if (limit > PAGE_SIZE) sp.set("n", String(limit));
   const s = sp.toString();
   return s ? `?${s}` : "";
 }
 
-export function RecipeLibraryGrid({ recipes, tz }: { recipes: Recipe[]; tz: string }) {
+export function RecipeLibraryGrid({
+  recipes,
+  timesCooked,
+  tz,
+}: {
+  recipes: Recipe[]; // A to Z
+  timesCooked: Record<string, number>;
+  tz: string;
+}) {
   const searchParams = useSearchParams();
   const [filters, setFilters] = useState<RecipeFilters>(() => filtersFromParams(searchParams));
   const [limit, setLimit] = useState(() => Math.max(PAGE_SIZE, Number(searchParams.get("n")) || PAGE_SIZE));
@@ -85,10 +95,16 @@ export function RecipeLibraryGrid({ recipes, tz }: { recipes: Recipe[]; tz: stri
     }
   };
 
-  const shown = useMemo(
-    () => recipes.filter((r) => matchesFilters(r, filters)),
-    [recipes, filters],
+  // What this household actually makes comes first, most-made at the top;
+  // everything else follows A to Z.
+  const ordered = useMemo(
+    () =>
+      recipes
+        .map((r) => ({ ...r, timesCooked: timesCooked[r.id] ?? 0 }))
+        .sort((a, b) => b.timesCooked - a.timesCooked),
+    [recipes, timesCooked],
   );
+  const shown = useMemo(() => ordered.filter((r) => matchesFilters(r, filters)), [ordered, filters]);
 
   const visible = shown.slice(0, limit);
 
@@ -119,7 +135,7 @@ export function RecipeLibraryGrid({ recipes, tz }: { recipes: Recipe[]; tz: stri
                 <div className="p-3 sm:p-4">
                   <h2 className="line-clamp-3 text-[0.9375rem] font-semibold leading-snug group-hover:text-go">{r.title}</h2>
                   <div className="mt-1">
-                    <TileMeta recipe={r} />
+                    <TileMeta recipe={r} timesCooked={r.timesCooked} />
                   </div>
                 </div>
               </Link>

@@ -3,8 +3,8 @@ import { redirect } from "next/navigation";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { loadWeek } from "@/lib/week-data";
 import { addDaysIso, formatWeekRange, isWeekStart, weekStartOfToday, tzFor } from "@/lib/week";
-import type { GroceryIngredient } from "@/lib/grocery";
-import { loadPrices } from "@/lib/cost-data";
+import { listPriceKeys, type GroceryIngredient } from "@/lib/grocery";
+import { loadPricesByKey } from "@/lib/cost-data";
 import { GroceryList } from "@/components/week/GroceryList";
 import { Icon } from "@/components/Icon";
 import { currentHousehold } from "@/lib/session";
@@ -43,7 +43,7 @@ export default async function GroceryPage({ params }: { params: Promise<{ start:
     initialChecks[c.item_key] = c.checked;
   }
 
-  const priceMap = await loadPrices(household);
+  const priceMap = await loadPricesByKey(household, listPriceKeys(Object.values(ingredientsByRecipe).flat()));
   const initialPrices: Record<string, number> = Object.fromEntries(priceMap);
 
   const events = cookEvents.map((c) => ({

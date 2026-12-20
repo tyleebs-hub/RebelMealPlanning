@@ -12,7 +12,8 @@ const STAPLE_WORDS = [
   "red pepper flakes", "ground ginger", "black pepper",
 ];
 const isStaple = (s: string) =>
-  STAPLE_WORDS.some((w) => s.includes(w)) || /\bsalt and pepper\b/.test(s) || /\boil\b/.test(s);
+  STAPLE_WORDS.some((w) => s.includes(w)) || /\bsalt and pepper\b/.test(s) || /\boil\b/.test(s) ||
+  /\bdried (thyme|parsley|rosemary|basil|dill|sage|herbs?)\b/.test(s) || /\bbay lea(f|ves)\b/.test(s);
 
 export function inferAisleAndStaple(itemRaw: string): { aisle: string | null; staple: boolean } {
   const s = ` ${itemRaw.toLowerCase().trim()} `;
@@ -30,7 +31,9 @@ export function inferAisleAndStaple(itemRaw: string): { aisle: string | null; st
     "coconut milk", "almond milk", "oat milk", "condensed milk", "evaporated milk",
     "tomato paste", "tomato sauce", "crushed tomato", "diced tomato", "canned",
     "sun-dried tomato", "peanut butter", "cream of tartar", "corn syrup", "cornstarch",
-    "corn starch", "cornmeal")) {
+    "corn starch", "cornmeal", "noodle", "ramen", "pasta", "pesto", "nutritional yeast",
+    "preserves", " jam ", "jelly", "bay lea", "kidney bean", "black bean", "pinto bean",
+    "white bean", "butter bean", "cannellini", "chickpea")) {
     return { aisle: "Pantry", staple: isStaple(s) };
   }
 
@@ -39,7 +42,7 @@ export function inferAisleAndStaple(itemRaw: string): { aisle: string | null; st
     (has(s, "cream") && !has(s, "cream of tartar", "cream of chicken", "cream of mushroom", "ice cream", "creamed corn")) ||
     has(s, "cheese", "parmesan", "cheddar", "mozzarella", "ricotta", "feta", "cotija",
       "monterey", "gruyere", "provolone", "mascarpone", "yogurt", "buttermilk", "half and half",
-      "half & half", "margarine", "sour cream", "heavy cream", "whipping cream") ||
+      "half & half", "half-and-half", "margarine", "sour cream", "heavy cream", "whipping cream") ||
     /\begg\b/.test(s) || /\beggs\b/.test(s) || has(s, "egg white", "egg yolk")) {
     return { aisle: "Dairy", staple: false };
   }
@@ -47,7 +50,7 @@ export function inferAisleAndStaple(itemRaw: string): { aisle: string | null; st
   if (has(s, "chicken", "beef", "pork", "bacon", "sausage", "turkey", "steak", "ground meat",
     "ground beef", "ground turkey", "ground pork", "shrimp", "salmon", "tilapia", "cod",
     "fish", "tuna", "meatball", "chorizo", "prosciutto", "pancetta", "brisket", "ribs",
-    "tenderloin", "drumstick", "chicken breast", "chicken thigh", "thighs", "ham ",
+    "tenderloin", "drumstick", "kielbasa", "lamb", "chicken breast", "chicken thigh", "thighs", "ham ",
     " ham", "hot dog", "pepperoni", "ground chicken") &&
     !has(s, "chicken broth", "beef broth", "cream of chicken")) {
     return { aisle: "Meat", staple: false };
@@ -86,10 +89,10 @@ export function inferAisleAndStaple(itemRaw: string): { aisle: string | null; st
     "breadcrumb", "panko", "cracker", "salsa", "ketchup", "mustard", "mayo", "vinegar",
     "honey", "syrup", "soy sauce", "worcestershire", "sriracha", "hot sauce", "oil",
     "yeast", "extract", "baking", "cinnamon", "cumin", "paprika", "oregano", "seasoning",
-    "powder", "spice", "salt", "pepper", "nut", "almond", "walnut", "pecan", "raisin",
+    "powder", "spice", "salt", "pepper", "nut", "cashew", "almond", "walnut", "pecan", "raisin",
     "sesame", "water", "wine", "broth", "sauce", "dressing", "pumpkin", "gelatin",
     "sprinkles", "food color", "cornmeal", "confectioners", "molasses", "tahini"];
-  if (PANTRY.some((w) => s.includes(w))) return { aisle: "Pantry", staple: isStaple(s) };
+  if (processed || PANTRY.some((w) => s.includes(w))) return { aisle: "Pantry", staple: isStaple(s) };
 
   return { aisle: null, staple: false };
 }

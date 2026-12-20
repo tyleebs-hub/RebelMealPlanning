@@ -191,7 +191,7 @@ export function earliestLunchIndex(cook: { day: Day | null; kind: "dinner" | "pr
 
 export const dayIndex = (d: Day): number => DAYS.indexOf(d);
 
-// ---- lunch auto-fill --------------------------------------------------------
+// ---- lunches from leftovers ---------------------------------------------------
 export type LunchSource = {
   id: string;
   multiplier: number;
@@ -199,28 +199,38 @@ export type LunchSource = {
   day: Day | null;
   recipe: { base_servings: number; reheats_well: boolean };
 };
+type SlotLite = Pick<Slot, "day" | "meal" | "fill_type" | "cook_event_id">;
 
-// Walk empty lunch slots in day order, giving each the reheatable cook with the
-// most spare servings that's already been made by that day. The one set of rules
-// for both the real auto-fill and the lunches shown on a suggested plan.
+// Weekdays first: packed lunches are a workday thing. Weekend days only get one
+// if the week is still short after that.
+const LUNCH_ORDER: Day[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+const spareOf = (c: LunchSource, cfg: HouseholdConfig) =>
+  c.recipe.base_servings * c.multiplier - (c.kind === "dinner" ? cfg.dinnerServings : 0);
+
+// Give empty lunch days the reheatable cook with the most spare servings that's
+// already been made by then, until the week's lunch goal is met. The one set of
+// rules for both the real plan and the lunches shown on a suggested plan.
 export function assignLunches(
   cooks: LunchSource[],
-  slots: Pick<Slot, "day" | "meal" | "fill_type" | "cook_event_id">[],
+  slots: SlotLite[],
   cfg: HouseholdConfig = DEFAULT_CONFIG,
 ): { day: Day; cookId: string }[] {
-  const spare = new Map(
-    cooks.map((c) => [c.id, c.recipe.base_servings * c.multiplier - (c.kind === "dinner" ? cfg.dinnerServings : 0)]),
-  );
+  const spare = new Map(cooks.map((c) => [c.id, spareOf(c, cfg)]));
   for (const s of slots) {
     if (s.fill_type === "leftover" && s.cook_event_id) {
       spare.set(s.cook_event_id, (spare.get(s.cook_event_id) ?? 0) - cfg.lunchServings);
     }
   }
-  const filled = new Set(slots.filter((s) => s.meal === "lunch" && s.fill_type).map((s) => s.day));
+  const lunches = slots.filter((s) => s.meal === "lunch" && s.fill_type);
+  const filled = new Set(lunches.map((s) => s.day));
+  let wanted = cfg.targetLunches - lunches.filter((s) => s.fill_type !== "out").length;
 
   const out: { day: Day; cookId: string }[] = [];
-  DAYS.forEach((day, i) => {
-    if (filled.has(day)) return;
+  for (const day of LUNCH_ORDER) {
+    if (wanted <= 0) break;
+    if (filled.has(day)) continue;
+    const i = DAYS.indexOf(day);
     let best: string | null = null;
     let bestSpare = cfg.lunchServings - 1;
     for (const c of cooks) {
@@ -231,9 +241,59 @@ export function assignLunches(
         bestSpare = n;
       }
     }
-    if (!best) return;
+    if (!best) continue;
     spare.set(best, bestSpare - cfg.lunchServings);
     out.push({ day, cookId: best });
-  });
-  return out;
+    wanted--;
+  }
+  return out.sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day));
+}
+
+// Keep lunches in step with what's cooked. Drops leftover lunches their cook can
+// no longer cover (a smaller batch, or the cook moved to a later day), then
+// fills what's open. Runs after every change to the week's cooking.
+export function rebalanceLunches(
+  cooks: LunchSource[],
+  slots: SlotLite[],
+  cfg: HouseholdConfig = DEFAULT_CONFIG,
+): { remove: Day[]; add: { day: Day; cookId: string }[] } {
+  const byId = new Map(cooks.map((c) => [c.id, c]));
+  const remove = new Set<Day>();
+  const mine = (id: string) =>
+    slots
+      .filter((s) => s.meal === "lunch" && s.fill_type === "leftover" && s.cook_event_id === id)
+      .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day));
+
+  for (const c of cooks) {
+    const other = slots.filter((s) => s.meal !== "lunch" && s.fill_type === "leftover" && s.cook_event_id === c.id).length;
+    let room = Math.floor(spareOf(c, cfg) / cfg.lunchServings) - other;
+    for (const s of mine(c.id)) {
+      if (DAYS.indexOf(s.day) < earliestLunchIndex(c) || room <= 0) remove.add(s.day);
+      else room--;
+    }
+  }
+  for (const s of slots) {
+    if (s.meal === "lunch" && s.fill_type === "leftover" && s.cook_event_id && !byId.has(s.cook_event_id)) remove.add(s.day);
+  }
+  const kept = slots.filter((s) => !(s.meal === "lunch" && remove.has(s.day)));
+  return { remove: [...remove], add: assignLunches(cooks, kept, cfg) };
+}
+
+// The one change that would cover the most extra lunches: a bigger batch of a
+// dinner that reheats. Null when lunches are covered or nothing would help.
+export function biggerBatchIdea(
+  cooks: (LunchSource & { title: string })[],
+  slots: SlotLite[],
+  cfg: HouseholdConfig = DEFAULT_CONFIG,
+  skipDays: Day[] = [],
+): { cookId: string; title: string; multiplier: number; lunches: number } | null {
+  const now = assignLunches(cooks, slots, cfg).length;
+  let best: { cookId: string; title: string; multiplier: number; lunches: number } | null = null;
+  for (const c of cooks) {
+    if (c.kind !== "dinner" || !c.day || skipDays.includes(c.day) || !c.recipe.reheats_well || c.multiplier >= 8) continue;
+    const bigger = cooks.map((x) => (x.id === c.id ? { ...x, multiplier: x.multiplier + 1 } : x));
+    const gain = assignLunches(bigger, slots, cfg).length - now;
+    if (gain > (best?.lunches ?? 0)) best = { cookId: c.id, title: c.title, multiplier: c.multiplier + 1, lunches: gain };
+  }
+  return best;
 }

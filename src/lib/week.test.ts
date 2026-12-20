@@ -3,6 +3,8 @@ import {
   DAYS,
   addDaysIso,
   assignLunches,
+  biggerBatchIdea,
+  rebalanceLunches,
   daysGoneBy,
   computeCoverage,
   computeLedger,
@@ -207,5 +209,51 @@ describe("days gone by", () => {
       expect(dayNameOf(todayIso(tzFor("leber")))).toBe("sun");
     }
     vi.useRealTimers();
+  });
+});
+
+describe("lunches stay in step with the cooking", () => {
+  const onMon = cook("chili", 4, 3); // 8 spare = 4 lunches
+
+  it("stops at the week's lunch goal and saves weekends for last", () => {
+    const big = { ...cook("stew", 4, 8), day: "sun" as const }; // 28 spare
+    expect(assignLunches([big], [], CFG).map((l) => l.day)).toEqual(["mon", "tue", "wed", "thu", "fri"]);
+    const late = { ...cook("roast", 4, 8), day: "thu" as const };
+    expect(assignLunches([late], [], CFG).map((l) => l.day)).toEqual(["fri", "sat"]);
+  });
+
+  it("fills lunches as soon as there's spare", () => {
+    expect(rebalanceLunches([onMon], [slot("mon", "dinner", "cook", "chili")], CFG)).toEqual({
+      remove: [],
+      add: (["tue", "wed", "thu", "fri"] as const).map((day) => ({ day, cookId: "chili" })),
+    });
+  });
+
+  it("drops the last lunches when the batch gets smaller", () => {
+    const lunches = (["tue", "wed", "thu", "fri"] as const).map((d) => slot(d, "lunch", "leftover", "chili"));
+    const got = rebalanceLunches([cook("chili", 4, 2)], lunches, CFG); // now 4 spare = 2 lunches
+    expect(got.remove.sort()).toEqual(["fri", "thu"]);
+    expect(got.add).toEqual([]);
+  });
+
+  it("drops lunches that now come before their cook", () => {
+    const moved = { ...cook("chili", 4, 3), day: "wed" as const };
+    const got = rebalanceLunches([moved], [slot("tue", "lunch", "leftover", "chili")], CFG);
+    expect(got.remove).toEqual(["tue"]);
+    expect(got.add.map((l) => l.day)).toEqual(["thu", "fri", "sat"]);
+  });
+
+  it("leaves a lunch you marked as out alone", () => {
+    const got = rebalanceLunches([onMon], [slot("wed", "lunch", "out")], CFG);
+    expect(got.add.map((l) => l.day)).toEqual(["tue", "thu", "fri", "sat"]);
+  });
+
+  it("suggests the bigger batch that covers the most lunches", () => {
+    const tacos = { ...cook("tacos", 4, 1), day: "tue" as const, title: "Tacos" };
+    const chili = { ...cook("chili", 6, 1), day: "mon" as const, title: "Chili" };
+    expect(biggerBatchIdea([tacos, chili], [], CFG)).toEqual({ cookId: "chili", title: "Chili", multiplier: 2, lunches: 3 });
+    expect(biggerBatchIdea([tacos, chili], [], CFG, ["mon"])?.cookId).toBe("tacos");
+    const covered = { ...cook("stew", 4, 8), day: "sun" as const, title: "Stew" };
+    expect(biggerBatchIdea([covered], [], CFG)).toBeNull();
   });
 });

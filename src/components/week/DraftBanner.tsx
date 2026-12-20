@@ -4,11 +4,11 @@ import { loadDraft } from "@/lib/week-draft";
 import { tzFor, weekStartOfToday } from "@/lib/week";
 
 // Points to a suggested plan that's waiting for this week. Shows nothing when
-// there isn't one.
-export async function DraftBanner({ household }: { household: string }) {
+// there isn't one, or `fallback` if given.
+export async function DraftBanner({ household, fallback = null }: { household: string; fallback?: React.ReactNode }) {
   const start = weekStartOfToday(tzFor(household));
   const draft = await loadDraft(household, start);
-  if (draft?.status !== "ready" || !draft.plan) return null;
+  if (draft?.status !== "ready" || !draft.plan) return fallback;
   const n = draft.plan.proposals.filter((p) => p.kind === "dinner").length;
   return (
     <Link href={`/week/${start}`} className="mt-4 flex items-center gap-3.5 rounded-2xl bg-go px-5 py-4 text-paper transition-opacity hover:opacity-95">

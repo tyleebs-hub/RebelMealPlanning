@@ -51,7 +51,7 @@ export function canonicalItem(text: string): string {
   s = s.replace(/^\s*optional\s*:?\s*/i, " ");
   // The item is the first clause that survives stripping ("unbleached, all-purpose
   // flour, more for dusting" -> "all-purpose flour").
-  for (const seg of s.split(/,| or | for | \/ /)) {
+  for (const seg of s.split(/,| or | for | \/ | -(?=[a-z0-9])/)) {
     const out = clauseTokens(seg);
     if (out) return out;
   }

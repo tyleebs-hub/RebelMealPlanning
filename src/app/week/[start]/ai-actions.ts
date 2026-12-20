@@ -28,7 +28,7 @@ import {
 import { parseIngredient } from "@/lib/ingredient-parse";
 import { inferAisleAndStaple } from "@/lib/aisle";
 import type { Day, Meal } from "@/lib/week";
-import { autoFillLunches } from "./actions";
+import { syncLunches } from "./actions";
 
 const clampMult = (n: number) => Math.max(1, Math.min(8, Math.round(Number(n) || 1)));
 
@@ -83,7 +83,7 @@ export async function acceptProposals(start: string, proposals: Proposal[]): Pro
   }
 
   await removeFromDraft(household, start, proposals);
-  await autoFillLunches(start); // fill lunch slots from the new spare servings
+  await syncLunches(start); // fill lunch slots from the new spare servings
   revalidatePath(`/week/${start}`);
 }
 
@@ -177,7 +177,7 @@ export async function addChatMeal(
         { onConflict: "week_id,day,meal" },
       );
     }
-    await autoFillLunches(start);
+    await syncLunches(start);
     revalidatePath(`/week/${start}`);
     return { ok: true, title: meal.title };
   } catch (e) {
@@ -269,7 +269,7 @@ export async function applySwap(
     );
   }
 
-  await autoFillLunches(start); // restore lunch coverage from the new cook
+  await syncLunches(start); // restore lunch coverage from the new cook
   revalidatePath(`/week/${start}`);
   revalidatePath("/vote");
 }

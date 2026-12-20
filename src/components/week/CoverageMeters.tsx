@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { setMultiplier } from "@/app/week/[start]/actions";
 import { money, type WeeklyCost } from "@/lib/cost";
 import type { Coverage } from "@/lib/week";
 
@@ -22,30 +23,22 @@ function Meter({ label, value, target, color }: { label: string; value: number; 
   );
 }
 
-// The headline readout: how much of the week is handled, what it costs, and the
-// one thing to do next.
+// The headline readout: how much of the week is handled, what it costs, and,
+// when lunches are short, the one tap that would cover the most.
 export function CoverageMeters({
   start,
   coverage,
-  spare,
-  lunchServings,
+  idea,
   cost,
 }: {
   start: string;
   coverage: Coverage;
-  spare: number;
-  lunchServings: number;
+  idea: { cookId: string; title: string; multiplier: number; lunches: number } | null;
   cost: WeeklyCost;
 }) {
-  const shortBy = Math.max(0, coverage.lunchTarget - coverage.lunchPortions);
-  const guidance =
-    coverage.dinnersFilled === 0
-      ? null
-      : shortBy === 0
-        ? "Lunches are covered."
-        : spare >= lunchServings
-          ? `You have ${spare} spare servings cooked. Auto-fill lunches to put them to use.`
-          : "Make a bigger batch of an early dinner to cover more lunches.";
+  const short = coverage.lunchPortions < coverage.lunchTarget;
+  const note =
+    coverage.dinnersFilled === 0 ? null : !short ? "Lunches are covered." : idea ? null : "Add a dinner that reheats well to cover more lunches.";
 
   return (
     <div className="card p-5">
@@ -53,9 +46,20 @@ export function CoverageMeters({
         <Meter label="Dinners" value={coverage.dinnersFilled} target={coverage.dinnerTarget} color="var(--go)" />
         <Meter label="Lunches" value={coverage.lunchPortions} target={coverage.lunchTarget} color="var(--amber)" />
       </div>
-      {(guidance || cost.total > 0) && (
+
+      {short && idea && (
+        <form action={setMultiplier.bind(null, start, idea.cookId, idea.multiplier)} className="mt-4 flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm leading-snug text-ink2">
+            A {idea.multiplier}× batch of <span className="font-medium text-ink">{idea.title}</span> would cover {idea.lunches} more{" "}
+            {idea.lunches === 1 ? "lunch" : "lunches"}.
+          </p>
+          <button className="btn btn-sm shrink-0">Make it {idea.multiplier}×</button>
+        </form>
+      )}
+
+      {(note || cost.total > 0) && (
         <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-sm text-ink2">
-          <span>{guidance}</span>
+          <span>{note}</span>
           {cost.total > 0 && (
             <span>
               <span className="font-semibold tabular-nums text-ink">{money(cost.total)}</span> this week

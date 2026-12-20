@@ -6,7 +6,10 @@ import {
   DAYS,
   type Slot,
   addDaysIso,
+  biggerBatchIdea,
   computeCoverage,
+  dateLabelIso,
+  daysGoneBy,
   computeLedger,
   dayLabel,
   dayDateLabel,
@@ -21,35 +24,26 @@ import {
   SAUCE_ROTATION,
 } from "@/lib/week";
 import { hueMapForEvents } from "@/lib/hues";
-import type { MealType } from "@/lib/types";
 import { recipeCost, weeklyCost, type RecipeCost } from "@/lib/cost";
-import { loadPrices } from "@/lib/cost-data";
+import { loadPricesFor } from "@/lib/cost-data";
 import { CoverageMeters } from "@/components/week/CoverageMeters";
 import { HouseholdSettings } from "@/components/week/HouseholdSettings";
 import { GeneratePlan } from "@/components/week/GeneratePlan";
 import { PlanChat } from "@/components/week/PlanChat";
 import { isAiConfigured } from "@/lib/ai/client";
 import { WeekGrid, type DayView, type SlotView } from "@/components/week/WeekGrid";
-import { autoFillLunches, removeSuggestion } from "./actions";
+import { removeSuggestion } from "./actions";
+import { LastWeekReview } from "@/components/week/LastWeekReview";
+import { loadCookHistory } from "@/lib/cook-history";
+import { loadDinnersToRate } from "@/lib/ratings";
 import { PingCharity } from "@/components/week/PingCharity";
 import { Icon } from "@/components/Icon";
 import { publicImageUrl } from "@/lib/storage";
 import { loadDraft } from "@/lib/week-draft";
-import { currentHousehold } from "@/lib/session";
+import { currentHousehold, currentSession } from "@/lib/session";
 import { loadHouseholdConfig } from "@/lib/household";
 
 export const dynamic = "force-dynamic";
-
-type PickRecipe = {
-  id: string;
-  title: string;
-  meal_types: MealType[];
-  is_component: boolean;
-  active_min: number | null;
-  total_min: number | null;
-  kids_like: boolean;
-  reheats_well: boolean;
-};
 
 export default async function WeekPage({ params }: { params: Promise<{ start: string }> }) {
   const { start } = await params;
@@ -60,25 +54,20 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
   }
 
   const showVoting = household === "leber"; // Mom's household has no voting flow
-  const cfg = await loadHouseholdConfig(household);
-  const { cookEvents, slots } = await loadWeek(start, household);
-  const { suggestions } = showVoting
-    ? await loadSuggestions(start, household)
-    : { suggestions: [] as Awaited<ReturnType<typeof loadSuggestions>>["suggestions"] };
-
+  const session = await currentSession();
+  const today = todayIso(tz);
+  const thisWeek = weekStartOfToday(tz);
+  const [cfg, { cookEvents, slots }, { suggestions }, history, draft, toReview] = await Promise.all([
+    loadHouseholdConfig(household),
+    loadWeek(start, household),
+    showVoting
+      ? loadSuggestions(start, household)
+      : { suggestions: [] as Awaited<ReturnType<typeof loadSuggestions>>["suggestions"] },
+    loadCookHistory(household),
+    isAiConfigured ? loadDraft(household, start) : null,
+    start === thisWeek && session ? loadDinnersToRate(household, addDaysIso(start, -7), session.who) : [],
+  ]);
   const sb = getSupabaseAdmin();
-  const recipes: PickRecipe[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data: recipeData } = await sb
-      .from("recipes")
-      .select("id,title,meal_types,is_component,active_min,total_min,kids_like,reheats_well")
-      .eq("household_id", household)
-      .order("title")
-      .range(from, from + 999);
-    const batch = (recipeData ?? []) as PickRecipe[];
-    recipes.push(...batch);
-    if (batch.length < 1000) break;
-  }
 
   const coverage = computeCoverage(slots, cfg);
 
@@ -86,10 +75,8 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
   const plannedIds = [...new Set(cookEvents.map((ce) => ce.recipe_id))];
   const recipeCostById = new Map<string, RecipeCost>();
   if (plannedIds.length > 0) {
-    const [{ data: ingRows }, prices] = await Promise.all([
-      sb.from("ingredients").select("recipe_id,qty,unit,item").in("recipe_id", plannedIds),
-      loadPrices(household),
-    ]);
+    const { data: ingRows } = await sb.from("ingredients").select("recipe_id,qty,unit,item").in("recipe_id", plannedIds);
+    const prices = await loadPricesFor(household, (ingRows ?? []) as { item: string; unit: string | null }[]);
     const byRecipe = new Map<string, { qty: number | null; unit: string | null; item: string }[]>();
     for (const r of (ingRows ?? []) as { recipe_id: string; qty: number | null; unit: string | null; item: string }[]) {
       (byRecipe.get(r.recipe_id) ?? byRecipe.set(r.recipe_id, []).get(r.recipe_id)!).push(r);
@@ -107,8 +94,6 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
   const cost = weeklyCost(cookEvents, slots, recipeCostById, cfg);
 
   const ledgerById = new Map(cookEvents.map((ce) => [ce.id, computeLedger(ce, slots, cfg)]));
-  // Unassigned portions: cooked but unclaimed (sum of positive availability).
-  const spare = cookEvents.reduce((n, ce) => n + Math.max(0, computeLedger(ce, slots, cfg).available), 0);
   const eventById = new Map(cookEvents.map((ce) => [ce.id, ce]));
   const slotByKey = new Map(slots.map((s) => [`${s.day}|${s.meal}`, s]));
   const hueMap = hueMapForEvents(cookEvents);
@@ -148,8 +133,6 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
     };
   };
 
-  const today = todayIso(tz);
-  const thisWeek = weekStartOfToday(tz);
   const days: DayView[] = DAYS.map((day) => ({
     day,
     isToday: dateForDay(start, day) === today,
@@ -169,16 +152,21 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
     reheats: ce.recipe.reheats_well,
     hue: hueMap.get(ce.id)!,
   }));
-  const pickerRecipes = recipes.map((r) => ({
-    id: r.id,
-    title: r.title,
-    meal_types: r.meal_types,
-    isComponent: r.is_component,
-    active_min: r.active_min,
-    total_min: r.total_min,
-    kids_like: r.kids_like,
-    reheats_well: r.reheats_well,
+  // The dishes this household makes most, for one-tap adding.
+  const regulars = history.slice(0, 12).map((h) => ({
+    id: h.id,
+    title: h.title,
+    imageUrl: publicImageUrl(h.image_path),
+    note: [h.times > 1 ? `Made ${h.times} times` : "Made once", h.lastMade ? `last ${dateLabelIso(h.lastMade)}` : null].filter(Boolean).join(", "),
   }));
+
+  // When lunches are short: the one bigger batch that would cover the most.
+  const idea = biggerBatchIdea(
+    cookEvents.map((ce) => ({ ...ce, title: ce.recipe.title })),
+    slots,
+    cfg,
+    daysGoneBy(start, today),
+  );
 
   // The recipes Tyler has drafted this week — what Charity votes on.
   const plannedRecipes = [
@@ -209,17 +197,11 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
 
   // A suggested plan saved for this week, minus any dinner that's been filled
   // in some other way since.
-  const draft = isAiConfigured ? await loadDraft(household, start) : null;
   const openProposals = (draft?.status === "ready" ? draft.plan?.proposals ?? [] : []).filter(
     (p) => p.kind === "prep" || !slotByKey.get(`${p.day}|dinner`)?.fill_type,
   );
   const draftPlan = draft?.plan && openProposals.length ? { ...draft.plan, proposals: openProposals } : null;
 
-  const autoFill = spare >= cfg.lunchServings && (
-    <form action={autoFillLunches.bind(null, start)}>
-      <button className="btn btn-sm">Auto-fill lunches</button>
-    </form>
-  );
   const heading = start === thisWeek ? "This week" : start === addDaysIso(thisWeek, 7) ? "Next week" : start === addDaysIso(thisWeek, -7) ? "Last week" : "Week of";
 
   return (
@@ -239,7 +221,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
       </header>
 
       <div className="mt-4">
-        <CoverageMeters start={start} coverage={coverage} spare={spare} lunchServings={cfg.lunchServings} cost={cost} />
+        <CoverageMeters start={start} coverage={coverage} idea={idea} cost={cost} />
       </div>
 
       {sauceNudges.map((n) => (
@@ -268,17 +250,21 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
         </section>
       )}
 
+      {toReview.length > 0 && (
+        <LastWeekReview
+          weekKey={addDaysIso(start, -7)}
+          dishes={toReview.map((r) => ({ id: r.id, title: r.title, imageUrl: publicImageUrl(r.image_path) }))}
+        />
+      )}
+
       {/* The week: tap a slot to fill it */}
       <section className="mt-8">
         {isAiConfigured ? (
-          <GeneratePlan key={start} start={start} title="Meals" initialPlan={draftPlan} fromSunday={draft?.from === "sunday"}>{autoFill}</GeneratePlan>
+          <GeneratePlan key={start} start={start} title="Meals" initialPlan={draftPlan} fromSunday={draft?.from === "sunday"} />
         ) : (
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="section-title">Meals</h2>
-            {autoFill}
-          </div>
+          <h2 className="section-title">Meals</h2>
         )}
-        <WeekGrid start={start} days={days} cooks={pickerCooks} recipes={pickerRecipes} sauces={SAUCE_ROTATION} aiEnabled={isAiConfigured} />
+        <WeekGrid start={start} days={days} cooks={pickerCooks} regulars={regulars} servings={{ dinner: cfg.dinnerServings, lunch: cfg.lunchServings }} sauces={SAUCE_ROTATION} aiEnabled={isAiConfigured} />
       </section>
 
       {cookEvents.length > 0 && (

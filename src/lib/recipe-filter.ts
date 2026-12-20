@@ -8,6 +8,7 @@ export type FilterableRecipe = {
   total_min: number | null;
   kids_like: boolean;
   reheats_well: boolean;
+  timesCooked?: number;
 };
 
 export type RecipeFilters = {
@@ -16,6 +17,7 @@ export type RecipeFilters = {
   maxTime: number | null; // max total time (time to table), null = any
   kids: boolean;
   reheats: boolean;
+  cooked: boolean; // only recipes this household has made
 };
 
 export const EMPTY_FILTERS: RecipeFilters = {
@@ -24,6 +26,7 @@ export const EMPTY_FILTERS: RecipeFilters = {
   maxTime: null,
   kids: false,
   reheats: false,
+  cooked: false,
 };
 
 export const MEAL_TYPES: MealType[] = [
@@ -51,9 +54,10 @@ export function matchesFilters(
   if (f.maxTime != null && (r.total_min == null || r.total_min > f.maxTime)) return false;
   if (f.kids && !r.kids_like) return false;
   if (f.reheats && !r.reheats_well) return false;
+  if (f.cooked && !r.timesCooked) return false;
   return true;
 }
 
 export function filtersActive(f: RecipeFilters): boolean {
-  return Boolean(f.q || f.meals.length || f.maxTime != null || f.kids || f.reheats);
+  return Boolean(f.q || f.meals.length || f.maxTime != null || f.kids || f.reheats || f.cooked);
 }

@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import {
   buildGroceryList,
   lineText,
+  qtyText,
   toPlainText,
   type GroceryIngredient,
   type GroceryLine,
@@ -37,6 +38,9 @@ export function GroceryList({
   const [checks, setChecks] = useState<Record<string, boolean>>(initialChecks);
   const [prices, setPrices] = useState<Record<string, number>>(initialPrices);
   const [copied, setCopied] = useState(false);
+  const [editPrices, setEditPrices] = useState(false);
+  // Aisles fold away once everything in them is in the cart; a tap overrides.
+  const [openAisles, setOpenAisles] = useState<Record<string, boolean>>({});
   const [, startTransition] = useTransition();
 
   const built = useMemo(
@@ -97,15 +101,24 @@ export function GroceryList({
 
   const inCart = allLines.filter((l) => checks[l.key]).length;
 
-  const row = (l: GroceryLine) => (
-    <li key={l.key} className="flex items-center gap-3 py-1">
-      <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3.5">
-        <input type="checkbox" checked={!!checks[l.key]} onChange={() => toggleCheck(l.key)} className="h-5 w-5 shrink-0" />
-        <span className={`min-w-0 leading-snug transition-colors ${checks[l.key] ? "text-ink2 line-through" : ""}`}>{lineText(l)}</span>
-      </label>
-      <PriceCell line={l} current={lineCost(l)} onCommit={commitPrice} />
-    </li>
-  );
+  const forMeals = (l: GroceryLine) =>
+    selected.size < 2 || l.from.length === 0 ? "" : l.from.length > 2 ? `${l.from.length} meals` : l.from.join(", ");
+
+  const row = (l: GroceryLine) => {
+    const sub = [qtyText(l), forMeals(l)].filter(Boolean).join(" · ");
+    return (
+      <li key={l.key} className="flex items-center gap-3 py-1">
+        <label className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-3.5">
+          <input type="checkbox" checked={!!checks[l.key]} onChange={() => toggleCheck(l.key)} className="h-5 w-5 shrink-0" />
+          <span className={`min-w-0 transition-colors ${checks[l.key] ? "text-ink2 line-through" : ""}`}>
+            <span className="block leading-snug">{l.name}</span>
+            {sub && <span className="line-clamp-1 text-sm text-ink2">{sub}</span>}
+          </span>
+        </label>
+        {editPrices && <PriceCell line={l} current={lineCost(l)} onCommit={commitPrice} />}
+      </li>
+    );
+  };
 
   return (
     <div className="mt-4">
@@ -121,9 +134,9 @@ export function GroceryList({
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-rule2">
           <div className="h-full rounded-full bg-go transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${totalLines ? Math.round((inCart / totalLines) * 100) : 0}%` }} />
         </div>
-        {unpriced > 0 && (
+        {editPrices && unpriced > 0 && (
           <p className="mt-2.5 text-sm text-ink2">
-            {unpriced} {unpriced === 1 ? "item has" : "items have"} no price yet. Type one in and it&apos;s remembered.
+            {unpriced} {unpriced === 1 ? "item has" : "items have"} no price yet. Type what it cost and it&apos;s remembered.
           </p>
         )}
 
@@ -146,16 +159,35 @@ export function GroceryList({
         </details>
       </div>
 
-      <button type="button" onClick={copy} className="btn btn-sm mt-3">{copied ? "Copied" : "Copy list as text"}</button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={copy} className="btn btn-sm">{copied ? "Copied" : "Copy list as text"}</button>
+        <button type="button" onClick={() => setEditPrices((v) => !v)} aria-pressed={editPrices} className="btn btn-sm">
+          {editPrices ? "Hide prices" : "Edit prices"}
+        </button>
+      </div>
 
       {/* Aisles flow into columns on wider screens so more fits without scrolling. */}
       <div className="mt-6 gap-x-10 sm:columns-2 lg:columns-3">
-        {built.groups.map((g) => (
-          <section key={g.aisle} className="mb-7 break-inside-avoid-column">
-            <h2 className="section-title">{g.aisle}</h2>
-            <ul className="mt-1 divide-y divide-rule2">{g.lines.map(row)}</ul>
-          </section>
-        ))}
+        {built.groups.map((g) => {
+          const left = g.lines.filter((l) => !checks[l.key]).length;
+          const open = openAisles[g.aisle] ?? left > 0;
+          return (
+            <section key={g.aisle} className="mb-6 break-inside-avoid-column">
+              <h2>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() => setOpenAisles((o) => ({ ...o, [g.aisle]: !open }))}
+                  className="flex min-h-11 w-full items-center justify-between gap-3 text-left"
+                >
+                  <span className="section-title">{g.aisle}</span>
+                  <span className={`text-sm ${left ? "text-ink2" : "font-medium text-go"}`}>{left ? `${left} left` : "Done"}</span>
+                </button>
+              </h2>
+              {open && <ul className="divide-y divide-rule2">{g.lines.map(row)}</ul>}
+            </section>
+          );
+        })}
       </div>
 
       {/* Pantry staples, collapsed */}

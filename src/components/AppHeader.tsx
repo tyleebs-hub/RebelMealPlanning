@@ -31,7 +31,7 @@ export async function AppHeader() {
     <>
       <header className="sticky top-0 z-30 border-b border-rule2 bg-[color-mix(in_srgb,var(--paper)_88%,transparent)] pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
-          <Link href="/week" className="flex items-center gap-2.5" aria-label={`${wordmark}, home`}>
+          <Link href="/" className="flex items-center gap-2.5" aria-label={`${wordmark}, home`}>
             <span className="flex h-8 w-8 items-center justify-center rounded-[0.65rem] bg-go" aria-hidden>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--paper)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 2v7c0 1.1.9 2 2 2h0a2 2 0 0 0 2-2V2M5 2v20M21 15V2a5 5 0 0 0-3 4.5V12a3 3 0 0 0 3 3zM18 22v-7" />

@@ -108,7 +108,23 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </div>
       </header>
 
-      {isToday && <DraftBanner household={session.household} />}
+      {isToday && (
+        <DraftBanner
+          household={session.household}
+          fallback={
+            cookEvents.length === 0 && (
+              <Link href={`/week/${weekStart}`} className="card mt-4 flex items-center gap-3.5 px-5 py-4 hover:border-go">
+                <Icon name="week" size={22} className="text-go" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">Nothing planned this week yet</span>
+                  <span className="block text-sm text-ink2">Pick dinners and lunches fill in from the leftovers</span>
+                </span>
+                <Icon name="right" className="text-ink2" />
+              </Link>
+            )
+          }
+        />
+      )}
 
       {meal("Dinner", dinner)}
       {meal("Lunch", lunch)}

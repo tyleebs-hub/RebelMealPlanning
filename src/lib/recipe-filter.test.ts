@@ -27,4 +27,9 @@ describe("other filters", () => {
     expect(matchesFilters(r({ kids_like: false }), { ...EMPTY_FILTERS, kids: true })).toBe(false);
     expect(matchesFilters(r({ reheats_well: true }), { ...EMPTY_FILTERS, reheats: true })).toBe(true);
   });
+  it("cooked before", () => {
+    const f = { ...EMPTY_FILTERS, cooked: true };
+    expect(matchesFilters(r({}), f)).toBe(false);
+    expect(matchesFilters(r({ timesCooked: 3 }), f)).toBe(true);
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,11 +19,12 @@ import { MultiplierStepper } from "./MultiplierStepper";
 import { pickCook, assignLeftover, setOut, clearSlot, deleteCookEvent, moveSlot, addCustomMeal } from "@/app/week/[start]/actions";
 import type { Hue } from "@/lib/hues";
 import { DishThumb } from "@/components/DishArt";
+import { hueForRecipe } from "@/lib/hues";
 import { Icon } from "@/components/Icon";
 import { RecipeFilterBar } from "@/components/RecipeFilterBar";
 import { Sheet } from "@/components/Sheet";
 import { SwapSheet } from "@/components/week/SwapSheet";
-import { EMPTY_FILTERS, matchesFilters, type RecipeFilters } from "@/lib/recipe-filter";
+import { EMPTY_FILTERS, filtersActive, matchesFilters, type RecipeFilters } from "@/lib/recipe-filter";
 import { minutes } from "@/components/recipe-meta";
 import type { MealType } from "@/lib/types";
 import { dayIndex, dayLabel, earliestLunchIndex, type Day } from "@/lib/week";
@@ -50,11 +51,34 @@ export type PickerRecipe = {
   title: string;
   meal_types: MealType[];
   isComponent: boolean;
-  active_min: number | null;
   total_min: number | null;
   kids_like: boolean;
   reheats_well: boolean;
+  timesCooked: number;
 };
+// A dish this household makes often, offered first when adding a dinner.
+export type Regular = { id: string; title: string; imageUrl: string | null; note: string };
+type Servings = { dinner: number; lunch: number };
+
+// The full recipe list is big, so it's fetched once, the first time a slot's
+// sheet opens, and kept for the rest of the visit.
+let recipeList: Promise<PickerRecipe[]> | null = null;
+let recipeListAt = 0;
+function loadRecipeList(): Promise<PickerRecipe[]> {
+  // Refetched after a few minutes so recipes added elsewhere show up.
+  if (recipeList && Date.now() - recipeListAt < 5 * 60_000) return recipeList;
+  recipeListAt = Date.now();
+  recipeList = fetch("/api/recipes")
+    .then((r) => {
+      if (!r.ok) throw new Error(`recipes ${r.status}`);
+      return r.json() as Promise<PickerRecipe[]>;
+    })
+    .catch((e) => {
+      recipeList = null; // try again next time
+      throw e;
+    });
+  return recipeList;
+}
 
 const DINNER_OUT = ["Costco pizza", "Domino's", "Champ's", "Out to dinner", "Leftovers"];
 const LUNCH_OUT = ["Out to lunch", "Sandwiches", "Grab bag"];
@@ -63,14 +87,16 @@ export function WeekGrid({
   start,
   days,
   cooks,
-  recipes,
+  regulars,
+  servings,
   sauces,
   aiEnabled = false,
 }: {
   start: string;
   days: DayView[];
   cooks: PickerCook[];
-  recipes: PickerRecipe[];
+  regulars: Regular[];
+  servings: Servings;
   sauces: string[];
   aiEnabled?: boolean;
 }) {
@@ -128,7 +154,8 @@ export function WeekGrid({
           meal={active.meal}
           view={activeView}
           cooks={cooks}
-          recipes={recipes}
+          regulars={regulars}
+          servings={servings}
           sauces={sauces}
           aiEnabled={aiEnabled}
           onClose={() => setActive(null)}
@@ -264,7 +291,8 @@ function PickerSheet({
   meal,
   view,
   cooks,
-  recipes,
+  regulars,
+  servings,
   sauces,
   aiEnabled,
   onClose,
@@ -274,7 +302,8 @@ function PickerSheet({
   meal: "dinner" | "lunch";
   view: SlotView;
   cooks: PickerCook[];
-  recipes: PickerRecipe[];
+  regulars: Regular[];
+  servings: Servings;
   sauces: string[];
   aiEnabled: boolean;
   onClose: () => void;
@@ -282,29 +311,46 @@ function PickerSheet({
   const filled = view.fill !== "empty";
   // Opening +dinner / +lunch pre-selects that meal filter; the cook can widen it.
   const [filters, setFilters] = useState<RecipeFilters>({ ...EMPTY_FILTERS, meals: [meal] });
+  const [recipes, setRecipes] = useState<PickerRecipe[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [sauce, setSauce] = useState("");
   const [cName, setCName] = useState("");
   const [cCost, setCCost] = useState("");
-  const [cServ, setCServ] = useState(meal === "dinner" ? "4" : "2");
+  const [cServ, setCServ] = useState(String(servings[meal]));
   const [, startT] = useTransition();
 
-  const doCustom = () => {
-    if (!cName.trim()) return;
-    startT(() => addCustomMeal(start, day as never, meal, cName.trim(), parseFloat(cCost) || 0, parseInt(cServ) || 1));
-    onClose();
-  };
+  useEffect(() => {
+    let alive = true;
+    loadRecipeList().then((list) => alive && setRecipes(list), () => alive && setFailed(true));
+    return () => { alive = false; };
+  }, []);
 
-  const list = useMemo(
-    () =>
-      recipes.filter((r) => matchesFilters(r, filters, { untaggedAlways: true })).slice(0, 60),
+  // Untouched filters: show the shortcuts. Once you search or filter, show results.
+  const searching = filtersActive({ ...filters, meals: [] }) || filters.meals.length !== 1 || filters.meals[0] !== meal;
+  const typed = filters.q.trim();
+
+  const matches = useMemo(
+    () => (recipes ?? []).filter((r) => matchesFilters(r, filters, { untaggedAlways: true })),
     [recipes, filters],
   );
+  const list = matches.slice(0, 60);
+  const exact = typed && matches.some((r) => r.title.trim().toLowerCase() === typed.toLowerCase());
+
+  // Anything typed can go on the week as written ("in n out", "leftover night").
+  const addTyped = (name: string, cost: number | null, serves: number) => {
+    recipeList = null; // it's saved to the library, so the cached list is stale
+    startT(() => addCustomMeal(start, day as never, meal, name, cost, serves));
+    onClose();
+  };
+  const doCustom = () => {
+    if (cName.trim()) addTyped(cName.trim(), parseFloat(cCost) || 0, parseInt(cServ) || 1);
+  };
 
   // Only offer leftovers from cooks already made by this lunch day.
   const dayIdx = dayIndex(day as Day);
   const leftoverPool = cooks.filter(
     (c) =>
-      c.available >= 2 &&
+      c.available >= servings.lunch &&
       c.reheats &&
       earliestLunchIndex({ day: (c.day || null) as Day | null, kind: c.kind }) <= dayIdx,
   );
@@ -341,7 +387,49 @@ function PickerSheet({
   };
 
   const dayName = dayLabel(day as Day);
-  const extras = `Servings beyond ${meal === "dinner" ? "that dinner" : "this lunch"} become leftovers you can use for lunches.`;
+  const extras = `Servings beyond ${meal === "dinner" ? "that dinner" : "this lunch"} become leftovers for lunches.`;
+
+  const results = (
+    <>
+      <ul className="divide-y divide-rule2">
+        {typed && !exact && (
+          <li>
+            <button type="button" onClick={() => addTyped(typed, null, servings[meal])} className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-go">
+              <span className="min-w-0">
+                <span className="block font-medium leading-snug">Add &ldquo;{typed}&rdquo; as written</span>
+                <span className="text-sm text-ink2">For a night that isn&apos;t a recipe</span>
+              </span>
+              <Icon name="plus" className="text-ink2" />
+            </button>
+          </li>
+        )}
+        {list.map((r) => {
+          const meta = [
+            r.total_min != null ? minutes(r.total_min) : null,
+            r.timesCooked ? `made ${r.timesCooked === 1 ? "once" : `${r.timesCooked} times`}` : null,
+            r.reheats_well ? "reheats well" : null,
+            r.isComponent ? "prep batch" : null,
+            r.meal_types.length === 0 ? "needs a label" : null,
+          ].filter(Boolean).join(", ");
+          return (
+            <li key={r.id}>
+              <button type="button" onClick={() => doCook(r.id)} className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-go">
+                <span className="min-w-0">
+                  <span className="block font-medium leading-snug">{r.title}</span>
+                  {meta && <span className="text-sm text-ink2">{meta}</span>}
+                </span>
+                <Icon name="plus" className="text-ink2" />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {!recipes && !failed && <div className="flex flex-col gap-3 pt-2" aria-busy="true" aria-label="Loading recipes">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-12" />)}</div>}
+      {failed && <p role="alert" className="pt-2 text-sm text-clay">The recipe list didn&apos;t load. Close this and try again.</p>}
+      {recipes && list.length === 0 && !typed && <p className="pt-2 text-sm text-ink2">No recipes match. Try clearing a filter.</p>}
+      {matches.length > 60 && <p className="pt-3 text-sm text-ink2">Showing 60 of {matches.length.toLocaleString("en-US")}. Search to narrow it down.</p>}
+    </>
+  );
 
   return (
     <Sheet title={`${dayName} ${meal}`} subtitle={filled ? (view.title ?? view.outLabel) : undefined} onClose={onClose}>
@@ -368,7 +456,7 @@ function PickerSheet({
           <section>
             <h3 className="section-title">{filled ? "Use other leftovers" : "Use leftovers"}</h3>
             {leftoverPool.length === 0 ? (
-              <p className="mt-1.5 text-sm text-ink2">Nothing spare by {dayName}. Cook a bigger batch of an earlier dinner, or pick something below.</p>
+              <p className="mt-1.5 text-sm text-ink2">Nothing spare by {dayName}. A bigger batch of an earlier dinner would cover it.</p>
             ) : (
               <>
                 <label className="mt-2.5 flex items-center gap-3">
@@ -393,66 +481,70 @@ function PickerSheet({
         )}
 
         <section>
-          <h3 className="section-title">Not cooking</h3>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {(meal === "dinner" ? DINNER_OUT : LUNCH_OUT).map((x) => (
-              <button type="button" key={x} onClick={() => doOut(x)} className="chip">{x}</button>
-            ))}
-          </div>
-          <details className="mt-3">
-            <summary className="link inline-block cursor-pointer list-none text-sm">Something else, with a cost</summary>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <input
-                value={cName}
-                onChange={(e) => setCName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && doCustom()}
-                placeholder="What is it?"
-                aria-label="Name"
-                className="field col-span-2"
-              />
-              <label className="flex items-center gap-2 text-sm text-ink2">
-                Cost $
-                <input value={cCost} onChange={(e) => setCCost(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="25" className="field" />
-              </label>
-              <label className="flex items-center gap-2 text-sm text-ink2">
-                Servings
-                <input value={cServ} onChange={(e) => setCServ(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" className="field" />
-              </label>
-              <button type="button" onClick={doCustom} disabled={!cName.trim()} className="btn btn-primary col-span-2">Add it</button>
-            </div>
-            <p className="mt-2 text-xs text-ink2">{extras}</p>
-          </details>
+          <RecipeFilterBar filters={filters} onChange={setFilters} placeholder={`Search, or type what you're having`} />
+          {searching && <div className="mt-2">{results}</div>}
         </section>
 
-        <section>
-          <h3 className="section-title">{filled ? "Cook something different" : "Cook a recipe"}</h3>
-          <div className="mt-2.5">
-            <RecipeFilterBar filters={filters} onChange={setFilters} />
-          </div>
-          <ul className="mt-2 divide-y divide-rule2">
-            {list.map((r) => {
-              const meta = [
-                r.total_min != null ? minutes(r.total_min) : null,
-                r.reheats_well ? "reheats well" : null,
-                r.isComponent ? "prep batch" : null,
-                r.meal_types.length === 0 ? "needs a label" : null,
-              ].filter(Boolean).join(", ");
-              return (
+        {!searching && meal === "dinner" && regulars.length > 0 && (
+          <section>
+            <h3 className="section-title">Your regulars</h3>
+            <ul className="mt-1.5">
+              {regulars.map((r) => (
                 <li key={r.id}>
-                  <button type="button" onClick={() => doCook(r.id)} className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-go">
-                    <span className="min-w-0">
-                      <span className="block font-medium leading-snug">{r.title}</span>
-                      {meta && <span className="text-sm text-ink2">{meta}</span>}
+                  <button type="button" onClick={() => doCook(r.id)} className="flex w-full items-center gap-3 rounded-xl py-1.5 text-left hover:text-go">
+                    <DishThumb imageUrl={r.imageUrl} title={r.title} hue={hueForRecipe(r.id)} className="h-12 w-12" />
+                    <span className="min-w-0 flex-1">
+                      <span className="line-clamp-1 font-medium leading-snug">{r.title}</span>
+                      <span className="text-sm text-ink2">{r.note}</span>
                     </span>
                     <Icon name="plus" className="text-ink2" />
                   </button>
                 </li>
-              );
-            })}
-          </ul>
-          {list.length === 0 && <p className="mt-3 text-sm text-ink2">No recipes match. Try clearing a filter.</p>}
-          {list.length === 60 && <p className="mt-3 text-sm text-ink2">Showing the first 60. Search to narrow it down.</p>}
-        </section>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!searching && (
+          <section>
+            <h3 className="section-title">Not cooking</h3>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {(meal === "dinner" ? DINNER_OUT : LUNCH_OUT).map((x) => (
+                <button type="button" key={x} onClick={() => doOut(x)} className="chip">{x}</button>
+              ))}
+            </div>
+            <details className="mt-3">
+              <summary className="link inline-block cursor-pointer list-none text-sm">Something else, with a cost</summary>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <input
+                  value={cName}
+                  onChange={(e) => setCName(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && doCustom()}
+                  placeholder="What is it?"
+                  aria-label="Name"
+                  className="field col-span-2"
+                />
+                <label className="flex items-center gap-2 text-sm text-ink2">
+                  Cost $
+                  <input value={cCost} onChange={(e) => setCCost(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="25" className="field" />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-ink2">
+                  Servings
+                  <input value={cServ} onChange={(e) => setCServ(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" className="field" />
+                </label>
+                <button type="button" onClick={doCustom} disabled={!cName.trim()} className="btn btn-primary col-span-2">Add it</button>
+              </div>
+              <p className="mt-2 text-xs text-ink2">{extras}</p>
+            </details>
+          </section>
+        )}
+
+        {!searching && (
+          <section>
+            <h3 className="section-title">All {meal} recipes</h3>
+            <div className="mt-1">{results}</div>
+          </section>
+        )}
       </div>
     </Sheet>
   );

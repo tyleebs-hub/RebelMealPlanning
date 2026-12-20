@@ -12,7 +12,7 @@ export default async function Home() {
   const session = await verifySession(jar.get(COOKIE_NAME)?.value);
   if (!session) redirect("/login");
 
-  // Leber lands on the vote/record page; Tyler taps "Week" to plan. Mom has no
-  // voting, so she lands on her day view.
-  redirect(session.household === "mom" ? "/today" : "/vote");
+  // Charity comes to vote. Everyone else starts on Today, which leads to the
+  // week when there's planning to do.
+  redirect(session.who === "charity" ? "/vote" : "/today");
 }

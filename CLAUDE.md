@@ -81,6 +81,20 @@ The dinner slot picker filters to recipes tagged `dinner`. The lunch picker filt
 `lunch`. Untagged recipes appear in both with a "needs a label" prompt, since the import
 will not always infer a type.
 
+## What gets cooked
+
+Usage is a short list of regulars: about a dozen dishes make up most dinners, out of a
+library of thousands. The app leans on that (`src/lib/cook-history.ts`):
+
+- The dinner picker opens with **Your regulars** (most-cooked first) for one-tap adds,
+  then search. The full recipe list is not sent with the week page; it loads from
+  `/api/recipes` the first time a slot is opened.
+- The library sorts cooked recipes first, shows "Made N times", and has a "Made before"
+  filter.
+- The current week's page asks **How was last week?** about each dinner the signed-in
+  person hasn't rated: Loved it (5 stars), It was fine (3), Not again (1). Those ratings
+  steer the AI planner. Skipping is always allowed.
+
 ## Time
 
 Recipes carry `active_min` and `total_min` separately. Active time is what Tyler is
@@ -162,7 +176,9 @@ scoping needs no id lookup.
   three adults (dinner 3, lunch 3); Leber is the constants below. The `DINNER_SERVINGS`
   etc. in code are the Leber defaults until the settings-driven values are wired in.
 - **Voting is Leber-only.** `households.voting_enabled` is false for Mom: no vote
-  page, no Ping, no Charity's-votes section. Mom lands on Today, not the vote page.
+  page, no Ping, no Charity's-votes section.
+- **Home is Today.** `/` sends Tyler and Mom to Today and Charity to the vote page.
+  Today points to the week when there is a suggested plan waiting or nothing planned yet.
 
 ## Schema
 
@@ -278,9 +294,19 @@ available = produced - reserved - claimed
 `available` going negative means overcommitted. Surface it on the slot in red rather than
 silently allowing it.
 
-Auto-fill lunches: walk empty lunch slots in day order, claim from cook events where
-`available >= LUNCH_SERVINGS` and `recipe.reheats_well = true`, preferring the event with
-the most available. Never auto-fill from a recipe that doesn't reheat.
+Lunches fill themselves. There is no auto-fill button: after any change to the cooking
+(add, remove, move, multiplier, accepting a suggestion), `syncLunches` runs
+`rebalanceLunches` from `src/lib/week.ts`. It drops leftover lunches a cook can no longer
+cover (smaller batch, cook moved later or removed), then fills open lunch days, weekdays
+first, up to the weekly lunch target, from cook events where `available >= LUNCH_SERVINGS`
+and `recipe.reheats_well = true`, preferring the event with the most available. Never
+fill from a recipe that doesn't reheat. Lunches set by hand ("out", a chosen leftover)
+are left alone. When lunches are short, the coverage card offers the one bigger batch that
+would cover the most (`biggerBatchIdea`), as a single tap.
+
+A slot never keeps a cook it no longer shows: replacing a filled dinner (another recipe,
+"out", a typed-in meal) deletes the old cook event first, so it can't linger in the
+grocery list or the week's cost.
 
 ## Grocery list
 
@@ -289,6 +315,15 @@ events by `item|unit`, scaling each by its cook event's multiplier. Group by ais
 Pantry staples go in a separate collapsed section since Tyler usually has them.
 Checkbox state persists to `grocery_checks` so he can shop across two trips.
 Include a "copy as plain text" action.
+
+Tyler shops from this list on his phone at Walmart or Fred Meyer, so it reads like a
+shopping list, not a recipe. Each line shows a clean name (`shopName()` in
+`src/lib/grocery.ts`: "garlic cloves -minced" becomes "Garlic"), with the amount and the
+meal it's for underneath. Recipe sub-headings are left off. Aisles come in store-walk
+order (Produce, Bakery, Meat, Pantry, Dairy, Frozen), show how many items are left, and
+fold away when done. The aisle is inferred from the item name first (`src/lib/aisle.ts`),
+falling back to the stored `aisle`. Price inputs are hidden behind "Edit prices"; the
+estimated total always shows.
 
 ## Cost
 
@@ -313,6 +348,9 @@ A recipe may carry a **`flat_cost`** (batch cost) that wins over the ingredient 
 This powers **custom plans**: on any slot, enter a name + cost + servings (e.g. Domino's,
 $25, 6 servings) — it's saved as a reheatable "Custom" recipe with that flat cost and
 cooked, so leftovers feed lunches and the cost lands in the weekly total like any cook.
+Typing a name into the slot's search box and tapping "Add as written" does the same with
+no cost and no leftovers ("in n out"). Custom recipes are never proposed by the AI planner
+and never asked about in the last-week review.
 
 The weekly readout splits spend the way coverage does. A cook's cost is fixed once you
 buy for it; assigning its servings to more lunch slots does not add cost, it spreads the
@@ -343,7 +381,7 @@ coverage. Nothing an AI produced becomes a real cook event without a tap.
 - **Generate Week** (`generateWeek`/`acceptProposals` in `ai-actions.ts`): a "Generate
   plan" button on the week view proposes cooks + multipliers to fill empty dinners and
   close the lunch gap, respecting locked cooks and Friday pizza. Renders as a draft; accept
-  all / accept one / regenerate; accepting commits cooks and runs the lunch auto-fill.
+  all / accept one / regenerate; accepting commits cooks and syncs the lunches.
 - **Sunday draft** (`/api/cron/daily`, scheduled in `vercel.json`): Sunday around 8pm
   Pacific / 9pm Mountain, the same planner drafts Monday through Saturday for each
   household and leaves it waiting on the week view, with a banner on Today (and Vote).
@@ -351,8 +389,8 @@ coverage. Nothing an AI produced becomes a real cook event without a tap.
   failed. It's still only a suggestion until accepted. The job runs daily because it also
   keeps Supabase's free tier from pausing. Optional `CRON_SECRET` locks the route to Vercel.
 - **Charity's Swap** (`swapSlot`/`applySwap`): a swap control on filled dinner slots (week
-  page and vote page) returns 3 alternatives; picking one replaces the slot and re-runs
-  auto-fill to keep coverage intact.
+  page and vote page) returns 3 alternatives; picking one replaces the slot and re-syncs
+  lunches to keep coverage intact.
 - **Meal-ideas chat** (`planChat`): a collapsible brainstorm chat on the week view. Given
   the week's open slots + library + preferences, it riffs on freeform prompts ("sirloin's
   on sale, ideas?") with concrete dinner/lunch ideas mapped to open days. Advisory only —
@@ -363,7 +401,7 @@ library + last 3 weeks of cook history + current week state, assembled server-si
 Supabase and sent as prompt context. The current suggested plan is saved per household as
 JSON in `app_settings` under `week_draft` (`src/lib/week-draft.ts`); chat and swaps are
 client-side only. `assignLunches` in `src/lib/week.ts` is the one set of lunch rules, used
-by the real auto-fill and by the lunches shown on a suggestion.
+by the real lunch sync and by the lunches shown on a suggestion.
 
 ## Family food preferences
 

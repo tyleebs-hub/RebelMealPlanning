@@ -46,9 +46,10 @@ export function TimeLine({ recipe, multiplier = 1 }: { recipe: Recipe; multiplie
 }
 
 // One quiet line for library tiles: what matters when scanning.
-export function TileMeta({ recipe }: { recipe: Recipe }) {
+export function TileMeta({ recipe, timesCooked = 0 }: { recipe: Recipe; timesCooked?: number }) {
   const total = displayedTotalMin(recipe);
   const bits = [
+    timesCooked ? `Made ${timesCooked === 1 ? "once" : `${timesCooked} times`}` : null,
     total != null ? minutes(total) : null,
     recipe.is_component ? "Prep batch" : null,
     recipe.reheats_well ? "Reheats well" : null,

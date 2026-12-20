@@ -12,7 +12,7 @@ import { hueForRecipe } from "@/lib/hues";
 import { QuickAddButton } from "@/components/week/QuickAdd";
 import { DeleteRecipeButton } from "@/components/DeleteRecipeButton";
 import { recipeCost, money } from "@/lib/cost";
-import { loadPrices } from "@/lib/cost-data";
+import { loadPricesFor } from "@/lib/cost-data";
 import { ScaledIngredients } from "@/components/ScaledIngredients";
 import { currentSession } from "@/lib/session";
 import { StarRating } from "@/components/StarRating";
@@ -69,7 +69,7 @@ export default async function RecipeDetailPage({
   const myStars = ratingEntries.find((e) => e.who === session?.who)?.stars ?? null;
   const ings = (ingredients ?? []) as Ingredient[];
   const stps = (steps ?? []) as Step[];
-  const rc = r.flat_cost != null ? { cost: r.flat_cost, unpriced: 0, total: 0 } : recipeCost(ings, await loadPrices(household));
+  const rc = r.flat_cost != null ? { cost: r.flat_cost, unpriced: 0, total: 0 } : recipeCost(ings, await loadPricesFor(household, ings));
   const jsonLd = recipeJsonLd(r, ings, stps);
   const imageUrl = publicImageUrl(r.image_path);
 

@@ -24,10 +24,12 @@ export function RecipeFilterBar({
   filters,
   onChange,
   resultCount,
+  placeholder = "Search recipes",
 }: {
   filters: RecipeFilters;
   onChange: (f: RecipeFilters) => void;
   resultCount?: number;
+  placeholder?: string;
 }) {
   const set = (patch: Partial<RecipeFilters>) => onChange({ ...filters, ...patch });
 
@@ -46,13 +48,14 @@ export function RecipeFilterBar({
           type="search"
           value={filters.q}
           onChange={(e) => set({ q: e.target.value })}
-          placeholder="Search recipes"
-          aria-label="Search recipes"
+          placeholder={placeholder}
+          aria-label={placeholder}
           className="field !pl-10"
         />
       </div>
 
       <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5 py-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
+        <Chip on={filters.cooked} onClick={() => set({ cooked: !filters.cooked })}>Made before</Chip>
         {MEAL_TYPES.map((m) => (
           <Chip key={m} on={filters.meals.includes(m)} onClick={() => toggleMeal(m)}>
             {m[0].toUpperCase() + m.slice(1)}

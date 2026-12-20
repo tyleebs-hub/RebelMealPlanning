@@ -93,13 +93,13 @@ export async function gatherPlanningContext(
     stampLastMade(householdId, today),
   ]);
 
-  type RecipeRow = Omit<PlanRecipe, "costPerServing" | "protein" | "rating" | "lastMadeAt"> & { last_made_at: string | null };
+  type RecipeRow = Omit<PlanRecipe, "costPerServing" | "protein" | "rating" | "lastMadeAt"> & { last_made_at: string | null; source_name: string | null };
   const rows: RecipeRow[] = [];
   for (let from = 0; ; from += 1000) {
     const { data: recipeRows } = await sb
       .from("recipes")
       .select(
-        "id,title,meal_types,active_min,total_min,scales_cheaply,reheats_well,kids_like,is_component,base_servings,last_made_at",
+        "id,title,meal_types,active_min,total_min,scales_cheaply,reheats_well,kids_like,is_component,base_servings,last_made_at,source_name",
       )
       .eq("household_id", householdId)
       .order("title")
@@ -109,7 +109,9 @@ export async function gatherPlanningContext(
     if (batch.length < 1000) break;
   }
   const prices = await loadPrices(householdId);
-  const plannable = rows.filter((r) => isPlannable(r.meal_types, r.is_component));
+  // Typed-in nights ("in n out", "thanksgiving") are saved as Custom recipes;
+  // they aren't dishes to propose.
+  const plannable = rows.filter((r) => r.source_name !== "Custom" && isPlannable(r.meal_types, r.is_component));
 
   // Cost per serving + protein for the plannable set (one ingredients query).
   const ids = plannable.map((r) => r.id);
@@ -167,7 +169,8 @@ export async function gatherPlanningContext(
     if ((data ?? []).length < 1000) break;
   }
 
-  const library: PlanRecipe[] = plannable.map(({ last_made_at, ...r }) => {
+  const library: PlanRecipe[] = plannable.map(({ last_made_at, source_name, ...r }) => {
+    void source_name; // only used to leave typed-in nights out, above
     const s = starSum.get(r.id);
     return {
       ...r,
