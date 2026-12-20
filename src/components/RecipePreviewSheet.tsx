@@ -86,7 +86,7 @@ export function RecipePreviewSheet({
       <div className="p-5" aria-busy="true" aria-label="Loading recipe"><div className="skeleton aspect-[4/3]" /><div className="skeleton mt-5 h-5 w-40" /><div className="skeleton mt-3 h-32" /></div>
     ) : (
       <>
-        <DishArt imageUrl={publicImageUrl(r.image_path)} title={r.title} hue={hueForRecipe(r.id)} />
+        <DishArt imageUrl={publicImageUrl(r.image_path)} title={r.title} hue={hueForRecipe(r.id)} mealTypes={r.meal_types} />
         <div className="p-5">
           <TimeLine recipe={r} multiplier={mult} />
           <p className="text-sm text-ink2">Makes {r.base_servings * mult} servings{mult > 1 ? ` as a ${mult}× batch` : ""}</p>

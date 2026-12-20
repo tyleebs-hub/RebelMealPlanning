@@ -131,7 +131,7 @@ export function RecipeLibraryGrid({
                 onClick={rememberPlace}
                 className="card group block h-full overflow-hidden"
               >
-                <DishArt imageUrl={publicImageUrl(r.image_path)} title={r.title} hue={hueForRecipe(r.id)} />
+                <DishArt imageUrl={publicImageUrl(r.image_path)} title={r.title} hue={hueForRecipe(r.id)} mealTypes={r.meal_types} />
                 <div className="p-3 sm:p-4">
                   <h2 className="line-clamp-3 text-[0.9375rem] font-semibold leading-snug group-hover:text-go">{r.title}</h2>
                   <div className="mt-1">

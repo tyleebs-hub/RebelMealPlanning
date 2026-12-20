@@ -144,10 +144,14 @@ on the page.
 Recipes need `image_path` rendering everywhere they appear: library cards, recipe detail
 headers, and Charity's vote cards.
 
-Until real photos exist, render a deterministic placeholder derived from the recipe hue:
-a soft-tinted field with concentric circles and the recipe's first letter in Bricolage at
-low opacity. See `DishArt` in the reference file. It should look like a deliberate design
-choice, not a broken image.
+A recipe with no photo gets a small drawing of roughly what it is, on a soft field in the
+recipe's hue: a taco for tacos, a bowl for soup, a fish for salmon. `dishKind()` in
+`src/lib/dish-kind.ts` reads the kind from the recipe's name (the form of the dish wins
+over what's in it, then the meal type, then a plain plate), and `DishGlyph` in
+`DishArt.tsx` holds the drawings: one per kind, 48 grid, round strokes in the hue's text
+color with shapes washed in the hue's solid. A week that mixes photos and drawings should
+look like one set, not like some pictures failed to load. Nights out get the same drawing
+in neutral ink. To add a kind, add a rule, a drawing, and a test case.
 
 ---
 

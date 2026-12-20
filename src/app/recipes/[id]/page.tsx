@@ -89,7 +89,7 @@ export default async function RecipeDetailPage({
       <LibraryBackLink />
 
       <div className="card mt-3 overflow-hidden">
-        <DishArt imageUrl={imageUrl} title={r.title} hue={hueForRecipe(r.id)} tall />
+        <DishArt imageUrl={imageUrl} title={r.title} hue={hueForRecipe(r.id)} mealTypes={r.meal_types} tall />
       </div>
 
       <header className="mt-5">

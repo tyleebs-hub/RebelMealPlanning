@@ -18,7 +18,8 @@ import {
 import { MultiplierStepper } from "./MultiplierStepper";
 import { pickCook, assignLeftover, setOut, clearSlot, deleteCookEvent, moveSlot, addCustomMeal } from "@/app/week/[start]/actions";
 import type { Hue } from "@/lib/hues";
-import { DishThumb } from "@/components/DishArt";
+import { DishGlyph, DishThumb } from "@/components/DishArt";
+import { dishKind } from "@/lib/dish-kind";
 import { hueForRecipe } from "@/lib/hues";
 import { Icon } from "@/components/Icon";
 import { RecipeFilterBar } from "@/components/RecipeFilterBar";
@@ -239,6 +240,10 @@ function Slot({
         onClick={onOpen}
         className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-rule2 px-3 py-2.5 text-left transition-colors hover:bg-rule lg:flex-col lg:items-start lg:gap-0.5"
       >
+        {/* In the week's columns, a night out gets a picture like its neighbors. */}
+        <span aria-hidden className="mb-1.5 hidden aspect-[4/3] w-full items-center justify-center rounded-lg bg-paper/60 text-ink2 lg:flex">
+          <DishGlyph kind={dishKind(view.outLabel || "")} fill="var(--ink2)" />
+        </span>
         <span className="label w-12 shrink-0">{label}</span>
         <span className="text-sm font-medium">{view.outLabel || "Out"}</span>
       </button>
