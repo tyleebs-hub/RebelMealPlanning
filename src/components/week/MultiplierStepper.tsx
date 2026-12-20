@@ -25,7 +25,7 @@ export function MultiplierStepper({
     });
   };
 
-  const btn = "flex h-8 w-8 items-center justify-center text-ink2 hover:text-ink disabled:opacity-30";
+  const btn = "flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center text-ink2 hover:text-ink disabled:opacity-30";
   return (
     <div className="inline-flex items-center rounded-[0.65rem] border border-rule bg-card" role="group" aria-label="Batch size">
       <button type="button" onClick={() => step(-1)} disabled={pending || shown <= 1} aria-label="Smaller batch" className={btn}>

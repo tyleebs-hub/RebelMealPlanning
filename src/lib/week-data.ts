@@ -57,6 +57,16 @@ export async function weekIdForStart(
   return weekId;
 }
 
+// Before a slot gets new contents: if it holds a cook, remove that cook (and the
+// lunches riding on it). Otherwise the old meal lingers off-screen, still in the
+// grocery list and the week's cost. `keepId` is a cook that must survive.
+export async function dropCookAt(sb: SupabaseClient, weekId: string, day: string, meal: string, keepId?: string) {
+  const { data } = await sb.from("slots").select("fill_type,cook_event_id").eq("week_id", weekId).eq("day", day).eq("meal", meal).maybeSingle();
+  if (data?.fill_type === "cook" && data.cook_event_id && data.cook_event_id !== keepId) {
+    await sb.from("cook_events").delete().eq("id", data.cook_event_id);
+  }
+}
+
 export type WeekData = {
   weekId: string;
   cookEvents: CookEvent[];

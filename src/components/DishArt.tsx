@@ -10,12 +10,14 @@ export function DishArt({
   title,
   hue,
   tall,
+  banner,
   mealTypes,
 }: {
   imageUrl?: string | null;
   title: string;
   hue: Hue;
   tall?: boolean;
+  banner?: boolean; // fixed 16:9 crop: lists where photo and drawn cards sit together
   mealTypes?: readonly string[];
 }) {
   if (imageUrl) {
@@ -27,7 +29,9 @@ export function DishArt({
         loading={tall ? undefined : "lazy"}
         decoding="async"
         className={
-          tall
+          banner
+            ? "block aspect-[16/9] w-full bg-rule2 object-cover"
+            : tall
             ? // detail / vote: show the whole photo, no crop, capped height
               "block max-h-[70vh] w-full object-contain"
             : // library tiles: gentle 4:3 crop instead of a tight zoom
@@ -36,7 +40,7 @@ export function DishArt({
       />
     );
   }
-  return <Placeholder title={title} hue={hue} mealTypes={mealTypes} className={tall ? "aspect-[16/9]" : "aspect-[4/3]"} />;
+  return <Placeholder title={title} hue={hue} mealTypes={mealTypes} className={tall || banner ? "aspect-[16/9]" : "aspect-[4/3]"} />;
 }
 
 // Small square version for rows: week slots, proposals, pickers.

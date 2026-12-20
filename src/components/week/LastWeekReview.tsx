@@ -22,7 +22,7 @@ export function LastWeekReview({ weekKey, dishes }: { weekKey: string; dishes: D
   const key = `reviewed:${weekKey}`;
   const dismissed = useSyncExternalStore(
     noop,
-    () => { try { return localStorage.getItem(key) === "1"; } catch { return false; } },
+    () => { try { return localStorage.getItem(key) === new Date().toDateString(); } catch { return false; } },
     () => true, // hidden until the browser can say otherwise
   );
   const [at, setAt] = useState(0);
@@ -37,7 +37,8 @@ export function LastWeekReview({ weekKey, dishes }: { weekKey: string; dishes: D
     setAt(at + 1);
   };
   const notNow = () => {
-    try { localStorage.setItem(key, "1"); } catch { /* fine: it just shows again next visit */ }
+    // Put off until tomorrow, not for good.
+    try { localStorage.setItem(key, new Date().toDateString()); } catch { /* fine: it just shows again next visit */ }
     setClosed(true);
   };
 

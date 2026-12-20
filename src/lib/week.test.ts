@@ -257,3 +257,28 @@ describe("lunches stay in step with the cooking", () => {
     expect(biggerBatchIdea([covered], [], CFG)).toBeNull();
   });
 });
+
+describe("lunches and the calendar", () => {
+  const cfg = { dinnerServings: 4, lunchServings: 2, targetDinners: 5, targetLunches: 5 };
+  const cooks = [{ id: "a", multiplier: 1, kind: "dinner" as const, day: "mon" as const, recipe: { base_servings: 8, reheats_well: true } }];
+  it("never fills a lunch on a day that's already gone", () => {
+    const { add } = rebalanceLunches(cooks, [{ day: "mon", meal: "dinner", fill_type: "cook", cook_event_id: "a" }], cfg, ["sun", "mon", "tue"]);
+    expect(add.map((x) => x.day)).toEqual(["wed", "thu"]);
+  });
+  it("leaves a lunch marked as skipped alone", () => {
+    const { add } = rebalanceLunches(
+      cooks,
+      [
+        { day: "mon", meal: "dinner", fill_type: "cook", cook_event_id: "a" },
+        { day: "tue", meal: "lunch", fill_type: "out", cook_event_id: null },
+      ],
+      cfg,
+    );
+    expect(add.map((x) => x.day)).toEqual(["wed", "thu"]);
+  });
+  it("counts a lunch cooked fresh against its own batch", () => {
+    const fresh = [{ id: "p", multiplier: 1, kind: "prep" as const, day: "tue" as const, recipe: { base_servings: 4, reheats_well: true } }];
+    const { add } = rebalanceLunches(fresh, [{ day: "tue", meal: "lunch", fill_type: "cook", cook_event_id: "p" }], cfg);
+    expect(add.map((x) => x.day)).toEqual(["wed"]); // 4 made, 2 eaten Tuesday, 2 left
+  });
+});

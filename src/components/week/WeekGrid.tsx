@@ -16,7 +16,7 @@ import {
   type DragStartEvent,
 } from "@dnd-kit/core";
 import { MultiplierStepper } from "./MultiplierStepper";
-import { pickCook, assignLeftover, setOut, clearSlot, deleteCookEvent, moveSlot, addCustomMeal } from "@/app/week/[start]/actions";
+import { pickCook, assignLeftover, setOut, setSauce as setSauceFor, clearSlot, deleteCookEvent, moveSlot, addCustomMeal } from "@/app/week/[start]/actions";
 import type { Hue } from "@/lib/hues";
 import { DishGlyph, DishThumb } from "@/components/DishArt";
 import { dishKind } from "@/lib/dish-kind";
@@ -134,9 +134,13 @@ export function WeekGrid({
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7 lg:gap-2.5">
           {days.map((d) => (
             <section key={d.day} className={`card p-2.5 ${d.isToday ? "!border-go" : ""} ${d.isPast ? "opacity-70" : ""}`}>
-              <div className="flex items-baseline justify-between gap-2 px-1.5 pb-2 pt-0.5">
-                <h3 className="font-display text-base font-bold tracking-tight lg:text-[0.9375rem]">{d.label}</h3>
-                <span className={`whitespace-nowrap text-xs ${d.isToday ? "font-semibold text-go" : "text-ink2"}`}>{d.isToday ? "Today" : d.dateLabel}</span>
+              <div className="flex items-baseline justify-between gap-1.5 px-1.5 pb-2 pt-0.5">
+                <h3 className="font-display text-base font-bold tracking-tight lg:text-[0.9375rem]">
+                  {/* seven narrow columns: the short name, so the date always fits */}
+                  <span className="lg:max-xl:hidden">{d.label}</span>
+                  <span className="hidden lg:max-xl:inline" aria-hidden>{d.label.slice(0, 3)}</span>
+                </h3>
+                <span className={`whitespace-nowrap text-xs lg:max-xl:text-[0.6875rem] ${d.isToday ? "font-semibold text-go" : "text-ink2"}`}>{d.isToday ? "Today" : d.dateLabel}</span>
               </div>
               <div className="flex flex-col gap-1.5">
                 {(["lunch", "dinner"] as const).map((meal) => (
@@ -315,7 +319,8 @@ function PickerSheet({
 }) {
   const filled = view.fill !== "empty";
   // Opening +dinner / +lunch pre-selects that meal filter; the cook can widen it.
-  const [filters, setFilters] = useState<RecipeFilters>({ ...EMPTY_FILTERS, meals: [meal] });
+  const home = useMemo<RecipeFilters>(() => ({ ...EMPTY_FILTERS, meals: [meal] }), [meal]);
+  const [filters, setFilters] = useState<RecipeFilters>(home);
   const [recipes, setRecipes] = useState<PickerRecipe[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [sauce, setSauce] = useState("");
@@ -334,8 +339,12 @@ function PickerSheet({
   const searching = filtersActive({ ...filters, meals: [] }) || filters.meals.length !== 1 || filters.meals[0] !== meal;
   const typed = filters.q.trim();
 
+  // What you've made before comes first; the rest stay A to Z.
   const matches = useMemo(
-    () => (recipes ?? []).filter((r) => matchesFilters(r, filters, { untaggedAlways: true })),
+    () =>
+      (recipes ?? [])
+        .filter((r) => matchesFilters(r, filters, { untaggedAlways: true }))
+        .sort((a, b) => b.timesCooked - a.timesCooked),
     [recipes, filters],
   );
   const list = matches.slice(0, 60);
@@ -397,17 +406,6 @@ function PickerSheet({
   const results = (
     <>
       <ul className="divide-y divide-rule2">
-        {typed && !exact && (
-          <li>
-            <button type="button" onClick={() => addTyped(typed, null, servings[meal])} className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-go">
-              <span className="min-w-0">
-                <span className="block font-medium leading-snug">Add &ldquo;{typed}&rdquo; as written</span>
-                <span className="text-sm text-ink2">For a night that isn&apos;t a recipe</span>
-              </span>
-              <Icon name="plus" className="text-ink2" />
-            </button>
-          </li>
-        )}
         {list.map((r) => {
           const meta = [
             r.total_min != null ? minutes(r.total_min) : null,
@@ -428,6 +426,17 @@ function PickerSheet({
             </li>
           );
         })}
+        {typed && !exact && recipes && (
+          <li>
+            <button type="button" onClick={() => addTyped(typed, null, servings[meal])} className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-go">
+              <span className="min-w-0">
+                <span className="block font-medium leading-snug">Add &ldquo;{typed}&rdquo; as written</span>
+                <span className="text-sm text-ink2">For a night that isn&apos;t a recipe</span>
+              </span>
+              <Icon name="plus" className="text-ink2" />
+            </button>
+          </li>
+        )}
       </ul>
       {!recipes && !failed && <div className="flex flex-col gap-3 pt-2" aria-busy="true" aria-label="Loading recipes">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-12" />)}</div>}
       {failed && <p role="alert" className="pt-2 text-sm text-clay">The recipe list didn&apos;t load. Close this and try again.</p>}
@@ -455,6 +464,29 @@ function PickerSheet({
               <Icon name="close" size={18} /> Remove
             </button>
           </div>
+        )}
+
+        {view.fill === "leftover" && meal === "lunch" && (
+          <section>
+            <h3 className="section-title">Sauce</h3>
+            <p className="mt-1 text-sm text-ink2">A different sauce keeps the same batch from feeling like the same lunch.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {sauces.map((s) => {
+                const on = (view.sauce ?? "").toLowerCase() === s.toLowerCase();
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => { startT(() => setSauceFor(start, day as Day, on ? "" : s)); onClose(); }}
+                    className="chip"
+                  >
+                    {s[0].toUpperCase() + s.slice(1)}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         )}
 
         {meal === "lunch" && (
@@ -486,7 +518,7 @@ function PickerSheet({
         )}
 
         <section>
-          <RecipeFilterBar filters={filters} onChange={setFilters} placeholder={`Search, or type what you're having`} />
+          <RecipeFilterBar filters={filters} onChange={setFilters} home={home} placeholder={`Search, or type what you're having`} />
           {searching && <div className="mt-2">{results}</div>}
         </section>
 

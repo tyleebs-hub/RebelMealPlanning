@@ -67,6 +67,9 @@ export function SwapSheet({
         <Sheet title={`Swap ${dayLabel(day)} ${meal}`} subtitle="Tap a dish to see the recipe first." onClose={() => setOpen(false)}>
           <div className="p-5">
             {error && <p role="alert" className="text-sm text-clay">{error}</p>}
+            {error && !swaps && (
+              <button type="button" onClick={() => fetchSwaps(reason)} disabled={pending} className="btn mt-3">{pending ? "Looking…" : "Try again"}</button>
+            )}
 
             {!swaps && !error && (
               <div aria-live="polite">

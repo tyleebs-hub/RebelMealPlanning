@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { setMultiplier } from "@/app/week/[start]/actions";
+import { setMultiplier, syncLunches } from "@/app/week/[start]/actions";
 import { money, type WeeklyCost } from "@/lib/cost";
 import type { Coverage } from "@/lib/week";
 
@@ -29,16 +29,18 @@ export function CoverageMeters({
   start,
   coverage,
   idea,
+  waiting,
   cost,
 }: {
   start: string;
   coverage: Coverage;
   idea: { cookId: string; title: string; multiplier: number; lunches: number } | null;
+  waiting: number; // lunches the leftovers on hand could cover right now
   cost: WeeklyCost;
 }) {
   const short = coverage.lunchPortions < coverage.lunchTarget;
   const note =
-    coverage.dinnersFilled === 0 ? null : !short ? "Lunches are covered." : idea ? null : "Add a dinner that reheats well to cover more lunches.";
+    coverage.dinnersFilled === 0 ? null : !short ? "Lunches are covered." : idea || waiting > 0 ? null : "Add a dinner that reheats well to cover more lunches.";
 
   return (
     <div className="card p-5">
@@ -47,7 +49,16 @@ export function CoverageMeters({
         <Meter label="Lunches" value={coverage.lunchPortions} target={coverage.lunchTarget} color="var(--amber)" />
       </div>
 
-      {short && idea && (
+      {short && waiting > 0 && (
+        <form action={syncLunches.bind(null, start)} className="mt-4 flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm leading-snug text-ink2">
+            The leftovers already cover {waiting} more {waiting === 1 ? "lunch" : "lunches"}.
+          </p>
+          <button className="btn btn-sm shrink-0">Fill {waiting === 1 ? "it" : "them"} in</button>
+        </form>
+      )}
+
+      {short && idea && waiting === 0 && (
         <form action={setMultiplier.bind(null, start, idea.cookId, idea.multiplier)} className="mt-4 flex items-center gap-3">
           <p className="min-w-0 flex-1 text-sm leading-snug text-ink2">
             A {idea.multiplier}× batch of <span className="font-medium text-ink">{idea.title}</span> would cover {idea.lunches} more{" "}
@@ -62,7 +73,7 @@ export function CoverageMeters({
           <span>{note}</span>
           {cost.total > 0 && (
             <span>
-              <span className="font-semibold tabular-nums text-ink">{money(cost.total)}</span> this week
+              <span className="font-semibold tabular-nums text-ink">{money(cost.total)}</span> for the week
               {cost.unpricedCooks > 0 && (
                 <>
                   {", "}

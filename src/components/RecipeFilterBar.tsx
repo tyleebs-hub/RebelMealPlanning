@@ -5,7 +5,6 @@ import {
   EMPTY_FILTERS,
   MEAL_TYPES,
   TIME_OPTIONS,
-  filtersActive,
   type RecipeFilters,
 } from "@/lib/recipe-filter";
 
@@ -25,12 +24,15 @@ export function RecipeFilterBar({
   onChange,
   resultCount,
   placeholder = "Search recipes",
+  home = EMPTY_FILTERS,
 }: {
   filters: RecipeFilters;
   onChange: (f: RecipeFilters) => void;
   resultCount?: number;
   placeholder?: string;
+  home?: RecipeFilters; // what "Clear filters" returns to (a picker starts on its meal)
 }) {
+  const changed = JSON.stringify(filters) !== JSON.stringify(home);
   const set = (patch: Partial<RecipeFilters>) => onChange({ ...filters, ...patch });
 
   const toggleMeal = (m: (typeof MEAL_TYPES)[number]) =>
@@ -74,13 +76,13 @@ export function RecipeFilterBar({
         <Chip on={filters.reheats} onClick={() => set({ reheats: !filters.reheats })}>Reheats well</Chip>
       </div>
 
-      {(typeof resultCount === "number" || filtersActive(filters)) && (
+      {(typeof resultCount === "number" || changed) && (
         <div className="flex items-baseline gap-3 text-sm text-ink2">
           {typeof resultCount === "number" && (
             <span>{resultCount.toLocaleString("en-US")} {resultCount === 1 ? "recipe" : "recipes"}</span>
           )}
-          {filtersActive(filters) && (
-            <button type="button" onClick={() => onChange(EMPTY_FILTERS)} className="link">Clear filters</button>
+          {changed && (
+            <button type="button" onClick={() => onChange(home)} className="link">Clear filters</button>
           )}
         </div>
       )}

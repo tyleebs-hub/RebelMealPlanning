@@ -22,7 +22,7 @@ HOW THE LEDGER WORKS (for your intuition, not for you to compute exactly):
 - A dinner cook feeds the household that night (${dinnerServings} servings reserved). Leftover servings become packed lunches (${lunchServings} servings each = one lunch slot).
 - Leftovers can only be packed the day AFTER they're cooked, so a big batch early in the week covers far more lunches than one on Thursday. Put the larger multipliers on the first dinners you plan.
 - Only recipes flagged "reheats well" should feed lunches. Component batches (is_component) are lunch building blocks.
-- Weekly targets: ${targetDinners} dinners and ${targetLunches} lunches (=${targetLunches * lunchServings} lunch portions). Close the lunch gap by raising a dinner's multiplier or adding a dedicated prep/component batch — never by proposing a recipe that doesn't reheat.
+- Weekly targets: ${targetDinners} dinners and ${targetLunches} lunches (=${targetLunches * lunchServings} lunch portions). Close the lunch gap by raising the multiplier of a dinner that reheats well, never by proposing a recipe that doesn't reheat.
 
 STANDING RULES:
 ${isPizzaFriday(ctx) ? "- Friday dinner is pizza / movie night: leave Friday's dinner alone (do not propose a Friday dinner cook).\n" : ""}- At most 2 "ambitious" meals a week (long active time or lots of hands-on work). Everything else should be ~30 active minutes or less. Watch total active time across the whole week, not just per meal.
@@ -119,7 +119,7 @@ ${proteinBalanceText(ctx)}
 RECENT MEALS (cooked in the last few weeks — already removed from the candidate library; do not propose these):
 ${historyText(ctx)}
 
-Propose cooks (recipe_id + day + kind + multiplier + one-line rationale each) so that dinners reach ${ctx.cfg.targetDinners} and lunch portions reach ${ctx.cfg.targetLunches * ctx.cfg.lunchServings}. Use kind "dinner" for a meal cooked that night; use kind "prep" for a component/batch cooked to feed lunches only (no day needed, but pick a day for grocery/prep planning). Raise multipliers or add a prep batch to cover lunches. Also write a short, warm 1-2 sentence summary of the week's food for the top of the week view (what they'll eat, not portion math). Do not use em dashes.`;
+Propose cooks (recipe_id + day + kind + multiplier + one-line rationale each) so that dinners reach ${ctx.cfg.targetDinners} and lunch portions reach ${ctx.cfg.targetLunches * ctx.cfg.lunchServings}. Every cook is kind "dinner": a meal cooked that night. Raise the multiplier on dinners that reheat well to cover lunches. Also write a short, warm 1-2 sentence summary of the week's food for the top of the week view (what they'll eat, not portion math). Do not use em dashes.`;
 }
 
 export function formatSwapUser(
@@ -134,7 +134,7 @@ export function formatSwapUser(
     meal === "dinner" && lunchesFed > 0
       ? `This dinner currently feeds ${lunchesFed} packed lunch(es). Replacements must be able to feed the same number of lunches (reheats-well, raise the multiplier) or note the gap.`
       : "This slot carries no lunch portions.";
-  return `TASK: Charity said no to the ${meal} on ${dayLabel(day)}${currentTitle ? ` ("${currentTitle}")` : ""}. Propose exactly 3 alternative recipes for THIS one slot.${reason ? `\nHer reason: "${reason}"` : ""}
+  return `TASK: The family wants something different for the ${meal} on ${dayLabel(day)}${currentTitle ? ` ("${currentTitle}")` : ""}. Propose exactly 3 alternative recipes for THIS one slot.${reason ? `\nThe reason given: "${reason}"` : ""}
 
 ${coverageHole}
 
@@ -193,7 +193,7 @@ export const PROPOSE_WEEK_SCHEMA: Record<string, unknown> = {
         properties: {
           recipe_id: { type: "string", description: "Exact recipe id from the library." },
           day: { type: "string", enum: [...DAYS] },
-          kind: { type: "string", enum: ["dinner", "prep"] },
+          kind: { type: "string", enum: ["dinner"] },
           multiplier: { type: "integer", description: "Batch multiplier, 1-8." },
           rationale: { type: "string", description: "One short line." },
         },

@@ -40,6 +40,14 @@ export async function saveDraft(household: string, draft: Omit<WeekDraft, "at">)
   if (error) throw new Error(`Saving the suggested plan failed: ${error.message}`);
 }
 
+// The dinners in a waiting plan that are still open: not filled some other way
+// since it was drafted. One rule for the week page and the banner that points to it.
+export function openIdeas(draft: WeekDraft | null, slots: { day: string; meal: string; fill_type: string | null }[]): Proposal[] {
+  if (draft?.status !== "ready" || !draft.plan) return [];
+  const taken = new Set(slots.filter((s) => s.meal === "dinner" && s.fill_type).map((s) => s.day));
+  return draft.plan.proposals.filter((p) => p.kind === "dinner" && !taken.has(p.day));
+}
+
 const keyOf = (p: Proposal) => `${p.recipeId}|${p.day}|${p.kind}`;
 
 // Take accepted meals out of the saved draft; once none are left it's done.

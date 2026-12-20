@@ -301,8 +301,13 @@ cover (smaller batch, cook moved later or removed), then fills open lunch days, 
 first, up to the weekly lunch target, from cook events where `available >= LUNCH_SERVINGS`
 and `recipe.reheats_well = true`, preferring the event with the most available. Never
 fill from a recipe that doesn't reheat. Lunches set by hand ("out", a chosen leftover)
-are left alone. When lunches are short, the coverage card offers the one bigger batch that
-would cover the most (`biggerBatchIdea`), as a single tap.
+are left alone. Removing a leftover lunch marks that day "No lunch" (an out slot) so it
+stays empty; removing "No lunch" opens the day again. A day that has already gone by is
+never filled after the fact. A cook eaten fresh in a lunch slot uses a lunch's worth of its
+own batch. The sauce for a leftover lunch is picked from chips in that lunch's sheet. When lunches are short, the coverage card offers the one bigger batch that
+would cover the most (`biggerBatchIdea`), as a single tap. If leftovers on hand could
+already cover more (a week planned before lunches were automatic), it offers "Fill it in"
+instead, which runs the same sync.
 
 A slot never keeps a cook it no longer shows: replacing a filled dinner (another recipe,
 "out", a typed-in meal) deletes the old cook event first, so it can't linger in the
@@ -379,8 +384,9 @@ malformed, then the existing portion ledger (`computeCoverage`/`computeLedger`) 
 coverage. Nothing an AI produced becomes a real cook event without a tap.
 
 - **Generate Week** (`generateWeek`/`acceptProposals` in `ai-actions.ts`): a "Generate
-  plan" button on the week view proposes cooks + multipliers to fill empty dinners and
-  close the lunch gap, respecting locked cooks and Friday pizza. Renders as a draft; accept
+  plan" button on the week view proposes dinners + multipliers to fill empty dinners and
+  close the lunch gap (dinners only: a prep batch has no slot to show in, so the planner
+  no longer proposes them and accepting skips any found in an old draft), respecting locked cooks and Friday pizza. Renders as a draft; accept
   all / accept one / regenerate; accepting commits cooks and syncs the lunches.
 - **Sunday draft** (`/api/cron/daily`, scheduled in `vercel.json`): Sunday around 8pm
   Pacific / 9pm Mountain, the same planner drafts Monday through Saturday for each

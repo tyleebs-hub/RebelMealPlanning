@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentSession } from "@/lib/session";
 import { loadSuggestions, loadWeek, type Vote, type Who } from "@/lib/week-data";
-import { DAYS, addDaysIso, dayLabel, formatWeekRange, isWeekStart, weekStartOfToday, tzFor } from "@/lib/week";
+import { DAYS, addDaysIso, dayLabel, formatWeekRange, isWeekStart, weekStartOfToday, tzFor, type Day } from "@/lib/week";
 import { VoteButtons } from "@/components/week/VoteButtons";
 import { SuggestRecipe } from "@/components/week/SuggestRecipe";
 import { SwapSheet } from "@/components/week/SwapSheet";
@@ -35,6 +35,7 @@ export default async function VotePage({
   const weekStartNow = weekStartOfToday(tzFor(session.household));
   const start = w && /^\d{4}-\d{2}-\d{2}$/.test(w) && isWeekStart(w) ? w : weekStartNow;
   const thisWeek = start === weekStartNow;
+  const upcoming = start > weekStartNow;
 
   const [{ suggestions }, { cookEvents, slots }] = await Promise.all([
     loadSuggestions(start, session.household),
@@ -59,9 +60,19 @@ export default async function VotePage({
 
   // The recipes Tyler drafted this week — distinct across all cooks — are what
   // Charity votes on. No manual "suggestions" step.
+  // In the order they'll be eaten, each with its night.
+  const dinnerDay = new Map<string, string>();
+  for (const d of DAYS) {
+    const s = slotByKey.get(`${d}|dinner`);
+    const ce = s?.fill_type === "cook" && s.cook_event_id ? eventById.get(s.cook_event_id) : undefined;
+    if (ce && !dinnerDay.has(ce.recipe_id)) dinnerDay.set(ce.recipe_id, d);
+  }
+  const order = (id: string) => (dinnerDay.has(id) ? DAYS.indexOf(dinnerDay.get(id) as Day) : 99);
   const plannedRecipes = [
     ...new Map(cookEvents.map((c) => [c.recipe_id, c.recipe])).entries(),
-  ].map(([id, recipe]) => ({ id, title: recipe.title, image_path: recipe.image_path }));
+  ]
+    .map(([id, recipe]) => ({ id, title: recipe.title, image_path: recipe.image_path, day: dinnerDay.get(id) ?? null }))
+    .sort((a, b) => order(a.id) - order(b.id));
 
   const voteByRecipe = new Map<string, { mine: Vote | null; theirs: Vote | null }>();
   for (const s of suggestions) {
@@ -77,7 +88,7 @@ export default async function VotePage({
   // Ideas suggested this week that Tyler hasn't drafted into the plan yet.
   const plannedIds = new Set(cookEvents.map((c) => c.recipe_id));
   const sentIdeas = suggestions
-    .filter((s) => !plannedIds.has(s.recipe_id))
+    .filter((s) => s.sort_order != null && !plannedIds.has(s.recipe_id)) // not the rows that only hold votes
     .map((s) => ({ id: s.recipe_id, suggestionId: s.id, title: s.recipe.title, note: s.note }));
 
   return (
@@ -85,7 +96,7 @@ export default async function VotePage({
       <header className="flex items-center justify-between gap-2">
         <div>
           <p className="label">{formatWeekRange(start)}</p>
-          <h1 className="page-title mt-0.5">{thisWeek ? "What sounds good?" : "What we ate"}</h1>
+          <h1 className="page-title mt-0.5">{thisWeek ? "What sounds good?" : upcoming ? "Coming up" : "What we ate"}</h1>
         </div>
         <div className="flex items-center">
           <Link href={`/vote?w=${prev}`} className="icon-btn" aria-label="Previous week"><Icon name="left" /></Link>
@@ -109,8 +120,9 @@ export default async function VotePage({
               const votes = voteByRecipe.get(r.id);
               return (
                 <li key={r.id} className="card overflow-hidden">
-                  <DishArt imageUrl={publicImageUrl(r.image_path)} title={r.title} hue={hueForRecipe(r.id)} tall />
+                  <DishArt imageUrl={publicImageUrl(r.image_path)} title={r.title} hue={hueForRecipe(r.id)} banner />
                   <div className="p-4">
+                    {r.day && <p className="label">{dayLabel(r.day as Day)}</p>}
                     <h2 className="section-title">{r.title}</h2>
                     {votes?.theirs && (
                       <p className="mt-0.5 text-sm text-ink2">{WHO_LABEL[other]} said {votes.theirs}</p>
@@ -126,8 +138,8 @@ export default async function VotePage({
         </section>
       ) : (
         <div className="card mt-4 p-6 text-center">
-          <p className="font-medium">{thisWeek ? "Nothing to vote on yet" : "Nothing was cooked this week"}</p>
-          {thisWeek && <p className="mt-1 text-sm text-ink2">Meals show up here as soon as they&apos;re on the week.</p>}
+          <p className="font-medium">{thisWeek || upcoming ? "Nothing to vote on yet" : "Nothing was cooked this week"}</p>
+          {(thisWeek || upcoming) && <p className="mt-1 text-sm text-ink2">Meals show up here as soon as they&apos;re on the week.</p>}
         </div>
       )}
 

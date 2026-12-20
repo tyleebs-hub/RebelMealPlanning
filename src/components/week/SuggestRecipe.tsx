@@ -24,7 +24,7 @@ export function SuggestRecipe({ start }: { start: string }) {
         setNote("");
         router.refresh();
       } else {
-        setMsg({ ok: false, text: res.error });
+        setMsg({ ok: false, text: `Couldn't read a recipe from that link. Text the link to Tyler instead. (${res.error.replace(/ You can still fill it in by hand\.$/, "")})` });
       }
     });
   };

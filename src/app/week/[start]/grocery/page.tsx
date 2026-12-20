@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { loadWeek } from "@/lib/week-data";
-import { addDaysIso, formatWeekRange, isWeekStart, weekStartOfToday, tzFor } from "@/lib/week";
+import { addDaysIso, dayIndex, dayLabel, formatWeekRange, isWeekStart, weekStartOfToday, tzFor, type Day } from "@/lib/week";
 import { listPriceKeys, type GroceryIngredient } from "@/lib/grocery";
 import { loadPricesByKey } from "@/lib/cost-data";
 import { GroceryList } from "@/components/week/GroceryList";
@@ -46,13 +46,17 @@ export default async function GroceryPage({ params }: { params: Promise<{ start:
   const priceMap = await loadPricesByKey(household, listPriceKeys(Object.values(ingredientsByRecipe).flat()));
   const initialPrices: Record<string, number> = Object.fromEntries(priceMap);
 
-  const events = cookEvents.map((c) => ({
-    id: c.id,
-    recipe_id: c.recipe_id,
-    multiplier: c.multiplier,
-    title: c.recipe.title,
-    kind: c.kind,
-  }));
+  const events = [...cookEvents]
+    .sort((a, b) => dayIndex(a.day as Day) - dayIndex(b.day as Day))
+    .map((c) => ({
+      id: c.id,
+      recipe_id: c.recipe_id,
+      multiplier: c.multiplier,
+      title: c.recipe.title,
+      kind: c.kind,
+      day: c.day ? dayLabel(c.day as Day).slice(0, 3) : null,
+      listed: (ingredientsByRecipe[c.recipe_id] ?? []).length > 0,
+    }));
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">

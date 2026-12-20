@@ -10,6 +10,7 @@ import {
   computeCoverage,
   dateLabelIso,
   daysGoneBy,
+  rebalanceLunches,
   computeLedger,
   dayLabel,
   dayDateLabel,
@@ -39,7 +40,7 @@ import { loadDinnersToRate } from "@/lib/ratings";
 import { PingCharity } from "@/components/week/PingCharity";
 import { Icon } from "@/components/Icon";
 import { publicImageUrl } from "@/lib/storage";
-import { loadDraft } from "@/lib/week-draft";
+import { loadDraft, openIdeas } from "@/lib/week-draft";
 import { currentHousehold, currentSession } from "@/lib/session";
 import { loadHouseholdConfig } from "@/lib/household";
 
@@ -168,6 +169,10 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
     daysGoneBy(start, today),
   );
 
+  // Lunches the leftovers could cover right now but don't yet (a week planned
+  // before lunches filled themselves, or days opened up since).
+  const waiting = rebalanceLunches(cookEvents, slots, cfg, daysGoneBy(start, today)).add.length;
+
   // The recipes Tyler has drafted this week — what Charity votes on.
   const plannedRecipes = [
     ...new Map(cookEvents.map((ce) => [ce.recipe_id, ce.recipe.title])).entries(),
@@ -181,7 +186,9 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
   // "Charity wants to try this" flag. Once you cook it, it leaves this list.
   const plannedRecipeIds = new Set(cookEvents.map((ce) => ce.recipe_id));
   const charityPicks = suggestions
-    .filter((s) => !plannedRecipeIds.has(s.recipe_id))
+    // A row with no order is only there to hold votes on a planned dinner, not
+    // an idea someone sent.
+    .filter((s) => s.sort_order != null && !plannedRecipeIds.has(s.recipe_id))
     .map((s) => ({ id: s.recipe_id, suggestionId: s.id, title: s.recipe.title, note: s.note }));
 
   // Sauce-variation nudge: cook events feeding 4+ lunch slots (CLAUDE.md).
@@ -197,9 +204,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
 
   // A suggested plan saved for this week, minus any dinner that's been filled
   // in some other way since.
-  const openProposals = (draft?.status === "ready" ? draft.plan?.proposals ?? [] : []).filter(
-    (p) => p.kind === "prep" || !slotByKey.get(`${p.day}|dinner`)?.fill_type,
-  );
+  const openProposals = openIdeas(draft, slots);
   const draftPlan = draft?.plan && openProposals.length ? { ...draft.plan, proposals: openProposals } : null;
 
   const heading = start === thisWeek ? "This week" : start === addDaysIso(thisWeek, 7) ? "Next week" : start === addDaysIso(thisWeek, -7) ? "Last week" : "Week of";
@@ -221,7 +226,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
       </header>
 
       <div className="mt-4">
-        <CoverageMeters start={start} coverage={coverage} idea={idea} cost={cost} />
+        <CoverageMeters start={start} coverage={coverage} idea={idea} waiting={waiting} cost={cost} />
       </div>
 
       {sauceNudges.map((n) => (

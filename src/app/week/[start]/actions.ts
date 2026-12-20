@@ -3,12 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { weekIdForStart, loadWeek } from "@/lib/week-data";
+import { dropCookAt, weekIdForStart, loadWeek } from "@/lib/week-data";
 import { currentSession, requireAuth, requireHousehold } from "@/lib/session";
 import { signSession } from "@/lib/auth";
 import { loadHouseholdConfig } from "@/lib/household";
-import { DAYS, earliestLunchIndex, rebalanceLunches, type Day, type LunchSource, type Meal, type Slot } from "@/lib/week";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { DAYS, daysGoneBy, earliestLunchIndex, rebalanceLunches, todayIso, tzFor, type Day, type LunchSource, type Meal, type Slot } from "@/lib/week";
 import { fetchRecipeFromUrl } from "@/app/recipes/new/actions";
 import { parseIngredient } from "@/lib/ingredient-parse";
 
@@ -210,13 +209,14 @@ export async function setOut(formData: FormData) {
     },
     { onConflict: "week_id,day,meal" },
   );
-  revalidate(start);
+  await syncLunches(start); // a dinner taken off may free or strand lunches
 }
 
-export async function setSauce(start: string, slotId: string, sauce: string) {
-  await requireAuth();
+export async function setSauce(start: string, day: Day, sauce: string) {
+  const household = await requireHousehold();
   const sb = getSupabaseAdmin();
-  await sb.from("slots").update({ sauce: sauce.trim() || null }).eq("id", slotId);
+  const weekId = await weekIdForStart(sb, start, household);
+  await sb.from("slots").update({ sauce: sauce.trim() || null }).eq("week_id", weekId).eq("day", day).eq("meal", "lunch").eq("fill_type", "leftover");
   revalidate(start);
 }
 
@@ -288,11 +288,21 @@ export async function moveSlot(
   await syncLunches(start);
 }
 
+const NO_LUNCH = "No lunch";
+
 export async function clearSlot(start: string, day: Day, meal: Meal) {
   const household = await requireHousehold();
   const sb = getSupabaseAdmin();
   const weekId = await weekIdForStart(sb, start, household);
-  await sb.from("slots").delete().eq("week_id", weekId).eq("day", day).eq("meal", meal);
+  const at = sb.from("slots");
+  const { data: was } = await at.select("fill_type").eq("week_id", weekId).eq("day", day).eq("meal", meal).maybeSingle();
+  if (meal === "lunch" && was?.fill_type === "leftover") {
+    // Taking a leftover lunch off is a decision, so it's marked rather than left
+    // open: an open lunch day refills itself the next time the cooking changes.
+    await sb.from("slots").update({ fill_type: "out", cook_event_id: null, out_label: NO_LUNCH, sauce: null }).eq("week_id", weekId).eq("day", day).eq("meal", meal);
+  } else {
+    await at.delete().eq("week_id", weekId).eq("day", day).eq("meal", meal);
+  }
   revalidate(start);
 }
 
@@ -316,6 +326,7 @@ export async function syncLunches(start: string) {
     (cookEvents ?? []) as unknown as LunchSource[],
     (slots ?? []) as Pick<Slot, "day" | "meal" | "fill_type" | "cook_event_id">[],
     cfg,
+    daysGoneBy(start, todayIso(tzFor(household))), // yesterday's lunch is never filled after the fact
   );
   if (remove.length > 0) {
     await sb.from("slots").delete().eq("week_id", weekId).eq("meal", "lunch").in("day", remove);
@@ -329,15 +340,6 @@ export async function syncLunches(start: string) {
   revalidate(start);
 }
 
-// Before a slot gets new contents: if it holds a cook, remove that cook (and the
-// lunches riding on it). Otherwise the old meal lingers off-screen, still in the
-// grocery list and the week's cost.
-async function dropCookAt(sb: SupabaseClient, weekId: string, day: Day, meal: Meal, keepId?: string) {
-  const { data } = await sb.from("slots").select("fill_type,cook_event_id").eq("week_id", weekId).eq("day", day).eq("meal", meal).maybeSingle();
-  if (data?.fill_type === "cook" && data.cook_event_id && data.cook_event_id !== keepId) {
-    await sb.from("cook_events").delete().eq("id", data.cook_event_id);
-  }
-}
 
 // ---- suggestions & voting ---------------------------------------------------
 
@@ -432,7 +434,7 @@ export async function setHouseholdConfig(
     { household_id: household, key: "target_lunches", value: clamp(cfg.targetLunches, 14) },
   ];
   await sb.from("app_settings").upsert(rows, { onConflict: "household_id,key" });
-  revalidatePath(`/week/${start}`);
+  await syncLunches(start); // new serving sizes change how many lunches a cook covers
 }
 
 // Compact slot map for the quick-add mini-calendar (all 14 slots of a week).

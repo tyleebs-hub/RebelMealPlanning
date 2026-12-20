@@ -19,6 +19,8 @@ type Event = {
   multiplier: number;
   title: string;
   kind: string;
+  day: string | null;
+  listed: boolean; // false: no ingredient list, so nothing from it is on this list
 };
 
 export function GroceryList({
@@ -34,6 +36,7 @@ export function GroceryList({
   initialChecks: Record<string, boolean>;
   initialPrices: Record<string, number>;
 }) {
+  const unlisted = events.filter((e) => !e.listed).map((e) => e.title);
   const [selected, setSelected] = useState<Set<string>>(new Set(events.map((e) => e.id)));
   const [checks, setChecks] = useState<Record<string, boolean>>(initialChecks);
   const [prices, setPrices] = useState<Record<string, number>>(initialPrices);
@@ -150,6 +153,7 @@ export function GroceryList({
               <label key={e.id} className="flex min-h-11 cursor-pointer items-center gap-3 text-[0.9375rem]">
                 <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggleEvent(e.id)} className="h-5 w-5 shrink-0" />
                 <span className="leading-snug">
+                  {e.day && <span className="text-ink2">{e.day} </span>}
                   {e.title}
                   {e.multiplier > 1 && <span className="text-ink2">, {e.multiplier}× batch</span>}
                 </span>
@@ -157,6 +161,12 @@ export function GroceryList({
             ))}
           </div>
         </details>
+
+        {unlisted.length > 0 && (
+          <p className="mt-3 text-sm text-ink2">
+            Not on this list, no ingredients saved: <span className="text-ink">{unlisted.join(", ")}</span>.
+          </p>
+        )}
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">

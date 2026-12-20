@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { weekIdForStart } from "@/lib/week-data";
+import { weekIdForStart, dropCookAt } from "@/lib/week-data";
 import { requireHousehold } from "@/lib/session";
 import { isAiConfigured, structuredOutput, chatComplete, type ChatMessage } from "@/lib/ai/client";
 import { gatherPlanningContext } from "@/lib/ai/context";
@@ -34,6 +34,13 @@ const clampMult = (n: number) => Math.max(1, Math.min(8, Math.round(Number(n) ||
 
 // ---- Generate Week ----------------------------------------------------------
 
+// Messages already written for people pass through; anything else (an API
+// error, a plan that failed checking) becomes one plain line.
+function plain(e: unknown): string {
+  const m = e instanceof Error ? e.message : "";
+  return /Try again\.$/.test(m) ? m : "The planner couldn't put that together. Try again.";
+}
+
 export async function generateWeek(
   start: string,
   avoid: string[] = [],
@@ -45,7 +52,7 @@ export async function generateWeek(
     await saveDraft(household, { start, status: "ready", from: "button", plan });
     return { ok: true, plan };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: plain(e) };
   }
 }
 
@@ -66,15 +73,17 @@ export async function acceptProposals(start: string, proposals: Proposal[]): Pro
   const taken = new Set((filled ?? []).map((s) => s.day as string));
 
   for (const p of proposals) {
-    if (!p?.recipeId) continue;
-    const kind = p.kind === "prep" ? "prep" : "dinner";
-    if (kind === "dinner" && taken.has(p.day)) continue;
+    // Dinners only: a batch with no slot has nowhere to show on the week, so it
+    // could never be changed or removed.
+    if (!p?.recipeId || p.kind === "prep") continue;
+    const kind = "dinner";
+    if (taken.has(p.day)) continue;
     const { data: ce } = await sb
       .from("cook_events")
       .insert({ week_id: weekId, recipe_id: p.recipeId, multiplier: clampMult(p.multiplier), day: p.day, kind })
       .select("id")
       .single();
-    if (ce && kind === "dinner") {
+    if (ce) {
       await sb.from("slots").upsert(
         { week_id: weekId, day: p.day, meal: "dinner", fill_type: "cook", cook_event_id: ce.id, out_label: null, sauce: null },
         { onConflict: "week_id,day,meal" },
@@ -111,7 +120,7 @@ export async function planChat(
     });
     return { ok: true, reply: text || "…", suggestions: parseChatMeals(toolInput, ctx) };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: plain(e) };
   }
 }
 
@@ -166,6 +175,7 @@ export async function addChatMeal(
     }
 
     const kind = meal.meal === "dinner" ? "dinner" : "prep";
+    await dropCookAt(sb, weekId, meal.day, meal.meal);
     const { data: ce } = await sb
       .from("cook_events")
       .insert({ week_id: weekId, recipe_id: recipeId, multiplier: clampMult(meal.multiplier), day: meal.day, kind })
@@ -180,8 +190,8 @@ export async function addChatMeal(
     await syncLunches(start);
     revalidatePath(`/week/${start}`);
     return { ok: true, title: meal.title };
-  } catch (e) {
-    return { ok: false, error: (e as Error).message };
+  } catch {
+    return { ok: false, error: "That didn't save. Try again." };
   }
 }
 
@@ -224,10 +234,10 @@ export async function swapSlot(
     });
     // Safety net: never return an excluded recipe.
     swaps.options = swaps.options.filter((o) => !excludeIds.has(o.recipeId));
-    if (swaps.options.length === 0) return { ok: false, error: "Couldn't find distinct alternatives — try again." };
+    if (swaps.options.length === 0) return { ok: false, error: "Couldn't find different options. Try again." };
     return { ok: true, swaps };
   } catch (e) {
-    return { ok: false, error: (e as Error).message };
+    return { ok: false, error: plain(e) };
   }
 }
 

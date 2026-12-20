@@ -148,7 +148,9 @@ export type Ledger = {
 
 export function computeLedger(ce: CookEvent, slots: Slot[], cfg: HouseholdConfig = DEFAULT_CONFIG): Ledger {
   const produced = ce.recipe.base_servings * ce.multiplier;
-  const reserved = ce.kind === "dinner" ? cfg.dinnerServings : 0;
+  // A cook eaten fresh at lunch uses a lunch's worth of its own batch.
+  const ownLunch = slots.some((s) => s.cook_event_id === ce.id && s.fill_type === "cook" && s.meal === "lunch");
+  const reserved = ce.kind === "dinner" ? cfg.dinnerServings : ownLunch ? cfg.lunchServings : 0;
   const claimed =
     slots.filter((s) => s.cook_event_id === ce.id && s.fill_type === "leftover").length *
     cfg.lunchServings;
@@ -215,10 +217,12 @@ export function assignLunches(
   cooks: LunchSource[],
   slots: SlotLite[],
   cfg: HouseholdConfig = DEFAULT_CONFIG,
+  skip: readonly Day[] = [], // days already gone by: never filled after the fact
 ): { day: Day; cookId: string }[] {
   const spare = new Map(cooks.map((c) => [c.id, spareOf(c, cfg)]));
   for (const s of slots) {
-    if (s.fill_type === "leftover" && s.cook_event_id) {
+    const eats = s.fill_type === "leftover" || (s.fill_type === "cook" && s.meal === "lunch");
+    if (eats && s.cook_event_id) {
       spare.set(s.cook_event_id, (spare.get(s.cook_event_id) ?? 0) - cfg.lunchServings);
     }
   }
@@ -229,7 +233,7 @@ export function assignLunches(
   const out: { day: Day; cookId: string }[] = [];
   for (const day of LUNCH_ORDER) {
     if (wanted <= 0) break;
-    if (filled.has(day)) continue;
+    if (filled.has(day) || skip.includes(day)) continue;
     const i = DAYS.indexOf(day);
     let best: string | null = null;
     let bestSpare = cfg.lunchServings - 1;
@@ -256,6 +260,7 @@ export function rebalanceLunches(
   cooks: LunchSource[],
   slots: SlotLite[],
   cfg: HouseholdConfig = DEFAULT_CONFIG,
+  skip: readonly Day[] = [],
 ): { remove: Day[]; add: { day: Day; cookId: string }[] } {
   const byId = new Map(cooks.map((c) => [c.id, c]));
   const remove = new Set<Day>();
@@ -265,7 +270,9 @@ export function rebalanceLunches(
       .sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day));
 
   for (const c of cooks) {
-    const other = slots.filter((s) => s.meal !== "lunch" && s.fill_type === "leftover" && s.cook_event_id === c.id).length;
+    const other = slots.filter(
+      (s) => s.cook_event_id === c.id && (s.meal === "lunch" ? s.fill_type === "cook" : s.fill_type === "leftover"),
+    ).length;
     let room = Math.floor(spareOf(c, cfg) / cfg.lunchServings) - other;
     for (const s of mine(c.id)) {
       if (DAYS.indexOf(s.day) < earliestLunchIndex(c) || room <= 0) remove.add(s.day);
@@ -276,7 +283,7 @@ export function rebalanceLunches(
     if (s.meal === "lunch" && s.fill_type === "leftover" && s.cook_event_id && !byId.has(s.cook_event_id)) remove.add(s.day);
   }
   const kept = slots.filter((s) => !(s.meal === "lunch" && remove.has(s.day)));
-  return { remove: [...remove], add: assignLunches(cooks, kept, cfg) };
+  return { remove: [...remove], add: assignLunches(cooks, kept, cfg, skip) };
 }
 
 // The one change that would cover the most extra lunches: a bigger batch of a

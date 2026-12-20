@@ -66,7 +66,7 @@ export function validateWeekPlan(input: unknown, ctx: PlanningContext): Validate
     if (!isDay(c.day)) return { ok: false, error: `Invalid day "${String(c.day)}".` };
     if (c.kind !== "dinner" && c.kind !== "prep") return { ok: false, error: `Invalid kind "${String(c.kind)}".` };
     if (!intInRange(c.multiplier)) return { ok: false, error: "multiplier must be an integer 1-8." };
-    if (isPizzaFriday(ctx) && c.day === "fri" && c.kind === "dinner") return { ok: false, error: "Friday dinner is pizza night — do not propose a Friday dinner." };
+    if (isPizzaFriday(ctx) && c.day === "fri" && c.kind === "dinner") return { ok: false, error: "Friday dinner is pizza night. Do not propose a Friday dinner." };
     proposals.push({
       recipeId: r.id,
       title: r.title,
