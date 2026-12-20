@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE_NAME, SESSION_TTL_MS, isAuthConfigured, verifySession } from "@/lib/auth";
 
 // Reachable without a session.
-const PUBLIC_PATHS = ["/login", "/logout"];
+// /api/cron guards itself; see its route.
+const PUBLIC_PATHS = ["/login", "/logout", "/api/cron"];
 
 export async function middleware(req: NextRequest) {
   // Gate is inert until AUTH_SECRET + a password are set.

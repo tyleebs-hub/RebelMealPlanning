@@ -9,6 +9,10 @@ const HOUSEHOLD_DESC: Record<string, string> = {
 };
 const householdDesc = (ctx: PlanningContext) => HOUSEHOLD_DESC[ctx.household] ?? "the household";
 
+// Extra never-propose rules that only apply to one household.
+const dislikes = (ctx: PlanningContext) =>
+  ctx.household === "leber" ? " Also never leeks, and nothing mushroom-heavy (a few mushrooms that can be left out are fine)." : "";
+
 export function buildSystem(ctx: PlanningContext): string {
   const { dinnerServings, lunchServings, targetDinners, targetLunches } = ctx.cfg;
   return `You are the meal-planning assistant for ${householdDesc(ctx)}. You propose weekly dinner and lunch plans. You do not do arithmetic on portions or decide whether a week is "covered" — you propose recipes, day placements, and batch multipliers, and the app's ledger verifies coverage. Return your answer as JSON in the required format.
@@ -16,6 +20,7 @@ export function buildSystem(ctx: PlanningContext): string {
 HOW THE LEDGER WORKS (for your intuition, not for you to compute exactly):
 - A "cook" of a recipe at multiplier m produces base_servings * m servings.
 - A dinner cook feeds the household that night (${dinnerServings} servings reserved). Leftover servings become packed lunches (${lunchServings} servings each = one lunch slot).
+- Leftovers can only be packed the day AFTER they're cooked, so a big batch early in the week covers far more lunches than one on Thursday. Put the larger multipliers on the first dinners you plan.
 - Only recipes flagged "reheats well" should feed lunches. Component batches (is_component) are lunch building blocks.
 - Weekly targets: ${targetDinners} dinners and ${targetLunches} lunches (=${targetLunches * lunchServings} lunch portions). Close the lunch gap by raising a dinner's multiplier or adding a dedicated prep/component batch — never by proposing a recipe that doesn't reheat.
 
@@ -31,7 +36,7 @@ STANDING RULES:
 FAMILY FOOD RULES:
 - Include: red meat, chicken, turkey, fish, shrimp, eggs; real cheese and butter; vegetables in sides/stir-fries/soups/mixed in; healthy fats; mostly whole foods; frozen pre-chopped veg is fine.
 - Onions are loved (especially grilled) but grilling is slow, so not every week.
-- HARD EXCLUDES (never propose): large salads as a main, Greek yogurt, cottage cheese, ghee, heavily processed convenience food.
+- HARD EXCLUDES (never propose): large salads as a main, Greek yogurt, cottage cheese, ghee, heavily processed convenience food.${dislikes(ctx)}
 - Only propose recipes from the provided library, by their exact id. Never invent recipes.`;
 }
 
@@ -91,9 +96,12 @@ function proteinBalanceText(ctx: PlanningContext): string {
 - Fill the empty dinners with UNDER-represented proteins so the finished week is a varied mix (rotate vegetarian / chicken / beef / fish, with pork or turkey now and then). Do not stack the same protein: no more than 2 dinners of any one protein across the whole week, counting what's already planned above.`;
 }
 
-export function formatGenerateUser(ctx: PlanningContext, isRegenerate = false): string {
+export function formatGenerateUser(ctx: PlanningContext, isRegenerate = false, skipDays: Day[] = []): string {
   const filled = filledDinnerDays(ctx);
-  const empty = DAYS.filter((d) => d !== "fri" && !filled.has(d));
+  const empty = DAYS.filter((d) => d !== "fri" && !filled.has(d) && !skipDays.includes(d));
+  const skipNote = skipDays.length
+    ? `\n- Already past, so do not plan or prep on: ${skipDays.map(dayLabel).join(", ")}`
+    : "";
   const regenNote = isRegenerate
     ? "\nThis is a REGENERATE: the cook wanted different ideas. Everything you proposed before has been removed from the library above, so build a genuinely different plan (different dishes, and feel free to vary the proteins and day placements).\n"
     : "";
@@ -102,7 +110,7 @@ export function formatGenerateUser(ctx: PlanningContext, isRegenerate = false): 
 CURRENT WEEK:
 - Dinners filled: ${ctx.coverage.dinnersFilled}/${ctx.coverage.dinnerTarget}
 - Lunch portions covered: ${ctx.coverage.lunchPortions}/${ctx.coverage.lunchTarget}
-- Empty dinner days you may fill (Friday is excluded — pizza night): ${empty.map(dayLabel).join(", ") || "none"}
+- Empty dinner days you may fill (Friday is excluded — pizza night): ${empty.map(dayLabel).join(", ") || "none"}${skipNote}
 - Existing cooks (LOCKED — do not replace, plan around them):
 ${lockedCooksText(ctx)}
 
@@ -112,7 +120,7 @@ ${proteinBalanceText(ctx)}
 RECENT MEALS (cooked in the last few weeks — already removed from the candidate library; do not propose these):
 ${historyText(ctx)}
 
-Propose cooks (recipe_id + day + kind + multiplier + one-line rationale each) so that dinners reach ${ctx.cfg.targetDinners} and lunch portions reach ${ctx.cfg.targetLunches * ctx.cfg.lunchServings}. Use kind "dinner" for a meal cooked that night; use kind "prep" for a component/batch cooked to feed lunches only (no day needed, but pick a day for grocery/prep planning). Raise multipliers or add a prep batch to cover lunches. Also write a short 1-2 sentence summary for the top of the week view.`;
+Propose cooks (recipe_id + day + kind + multiplier + one-line rationale each) so that dinners reach ${ctx.cfg.targetDinners} and lunch portions reach ${ctx.cfg.targetLunches * ctx.cfg.lunchServings}. Use kind "dinner" for a meal cooked that night; use kind "prep" for a component/batch cooked to feed lunches only (no day needed, but pick a day for grocery/prep planning). Raise multipliers or add a prep batch to cover lunches. Also write a short, warm 1-2 sentence summary of the week's food for the top of the week view (what they'll eat, not portion math). Do not use em dashes.`;
 }
 
 export function formatSwapUser(
@@ -151,7 +159,7 @@ Be concise and concrete. When ${cook} mention${cook === "you" ? "" : "s"} ingred
 Respect the family rules:
 - Include: red meat, chicken, turkey, fish, shrimp, eggs; real cheese and butter; veg in sides/stir-fries/soups; healthy fats; mostly whole foods; frozen pre-chopped veg is fine.
 - Friday dinner is pizza / movie night — don't plan a Friday dinner.
-- HARD EXCLUDES: large salads as a main, Greek yogurt, cottage cheese, ghee, heavily processed convenience food.
+- HARD EXCLUDES: large salads as a main, Greek yogurt, cottage cheese, ghee, heavily processed convenience food.${dislikes(ctx)}
 - Weekly targets: ${ctx.cfg.targetDinners} dinners, ${ctx.cfg.targetLunches * ctx.cfg.lunchServings} lunch portions. Only recipes that reheat well should feed lunches.
 
 When you propose specific dinners or lunches that could drop into an open slot, ALSO call the suggest_meals tool with them as structured actions — each with a day (an OPEN slot, never Friday dinner), a meal, and either the exact library recipe_id (if it's an existing recipe) or, for a NEW dish, a short ingredients list, a few steps, and whether it reheats_well. Keep your text reply conversational and readable; the tool is only for the "Add" buttons, so don't describe the tool. Only include meals you'd genuinely recommend — it's fine to call it with fewer meals than you discuss, or not at all for a general question.`;

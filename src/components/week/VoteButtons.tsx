@@ -37,11 +37,12 @@ export function VoteButtons({
             key={o.value}
             type="button"
             onClick={() => choose(o.value)}
-            className="rounded-lg border px-3 py-2 text-sm font-medium transition-colors"
+            aria-pressed={on}
+            className="min-h-12 rounded-xl border px-3 font-semibold transition-colors active:scale-[0.98]"
             style={
               on
                 ? { background: o.color, borderColor: o.color, color: "var(--paper)" }
-                : { borderColor: "var(--rule)", color: o.color }
+                : { borderColor: "var(--rule)", color: "var(--ink)" }
             }
           >
             {o.label}

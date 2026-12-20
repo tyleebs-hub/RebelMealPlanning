@@ -3,7 +3,6 @@
 import { useState } from "react";
 import type { Ingredient } from "@/lib/types";
 
-const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
 
 const FRACTIONS: [number, string][] = [
   [0.125, "⅛"], [0.25, "¼"], [0.333, "⅓"], [0.375, "⅜"], [0.5, "½"],
@@ -60,6 +59,9 @@ function line(ing: Ingredient, mult: number): string {
   return primary + scaledMetric(ing, mult);
 }
 
+// Paprika imports mark sub-headings as _Alfredo Sauce_; show them as headings.
+const heading = (ing: Ingredient) => (ing.raw_text ?? ing.item).trim().match(/^_(.+)_:?$/)?.[1];
+
 export function ScaledIngredients({
   ingredients,
   baseServings,
@@ -74,32 +76,34 @@ export function ScaledIngredients({
 
   return (
     <div className="mt-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={EYEBROW}>Scale</span>
-        <div className="flex overflow-hidden rounded-lg border border-[var(--rule)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="inline-flex rounded-[0.65rem] bg-rule2 p-0.5" role="group" aria-label="Batch size">
           {options.map((n) => (
             <button
               key={n}
               type="button"
               onClick={() => setMult(n)}
-              className="border-r border-[var(--rule)] px-2.5 py-1 text-sm last:border-r-0 transition-colors"
-              style={n === mult ? { background: "var(--ink)", color: "var(--paper)" } : { color: "var(--ink2)" }}
+              aria-pressed={n === mult}
+              className={`h-9 min-w-11 rounded-[0.55rem] px-2 text-sm font-semibold tabular-nums transition-colors ${n === mult ? "bg-card text-ink shadow-[var(--shadow)]" : "text-ink2 hover:text-ink"}`}
             >
-              ×{n}
+              {n}×
             </button>
           ))}
         </div>
-        {baseServings != null && (
-          <span className="text-sm text-[var(--ink2)]">makes {baseServings * mult} servings</span>
-        )}
+        {baseServings != null && <span className="text-sm text-ink2">Makes {baseServings * mult} servings</span>}
       </div>
 
-      <ul className="mt-3 flex flex-col">
+      <ul className="mt-3 divide-y divide-rule2">
         {ingredients.map((ing) => (
-          <li key={ing.id} className="flex items-baseline gap-2 border-b border-[var(--rule2)] py-1.5 text-sm">
-            <span aria-hidden className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: "var(--rule)" }} />
-            <span>{line(ing, mult)}</span>
-            {ing.is_pantry_staple && <span className="text-xs text-[var(--ink2)]">(staple)</span>}
+          <li key={ing.id} className="py-2.5 leading-snug">
+            {heading(ing) ? (
+              <span className="font-semibold">{heading(ing)}</span>
+            ) : (
+              <>
+                {line(ing, mult)}
+                {ing.is_pantry_staple && <span className="ml-2 text-sm text-ink2">pantry</span>}
+              </>
+            )}
           </li>
         ))}
       </ul>

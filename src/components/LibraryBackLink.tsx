@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { Icon } from "@/components/Icon";
 import { RETURN_KEY } from "@/lib/library-return";
 
-// "All recipes" link that returns to the exact library view you came from
+// "Recipes" back link that returns to the exact library view you came from
 // (search, filters, Show more, scroll), not a fresh library.
 export function LibraryBackLink() {
   const router = useRouter();
@@ -22,8 +23,8 @@ export function LibraryBackLink() {
   };
 
   return (
-    <Link href="/recipes" onClick={goBack} className="text-sm text-[var(--ink2)] transition-colors hover:text-[var(--ink)]">
-      ← All recipes
+    <Link href="/recipes" onClick={goBack} className="-ml-2 inline-flex min-h-10 items-center gap-1 rounded-[0.65rem] pl-1 pr-3 text-sm font-medium text-ink2 hover:text-ink">
+      <Icon name="left" size={18} /> Recipes
     </Link>
   );
 }

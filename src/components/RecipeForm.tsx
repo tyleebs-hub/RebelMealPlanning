@@ -6,10 +6,10 @@ import type { MealType } from "@/lib/types";
 
 const MEAL_TYPES: MealType[] = ["breakfast", "lunch", "dinner", "snack", "drink", "dessert", "side"];
 const FLAGS: { name: keyof RecipeFormInitial["flags"]; label: string }[] = [
-  { name: "reheats_well", label: "Reheats well (lunch candidate)" },
-  { name: "scales_cheaply", label: "Scales cheaply" },
-  { name: "kids_like", label: "Kids like" },
-  { name: "is_component", label: "Component batch" },
+  { name: "reheats_well", label: "Reheats well (can be a lunch)" },
+  { name: "scales_cheaply", label: "Easy to double" },
+  { name: "kids_like", label: "Kid-friendly" },
+  { name: "is_component", label: "Prep batch (an ingredient for lunches)" },
 ];
 
 export type RecipeFormInitial = {
@@ -32,8 +32,7 @@ export const EMPTY_RECIPE: RecipeFormInitial = {
   flags: { reheats_well: false, scales_cheaply: true, kids_like: false, is_component: false },
 };
 
-const input =
-  "rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-950";
+const input = "field";
 
 export function RecipeForm({
   action,
@@ -79,7 +78,7 @@ export function RecipeForm({
       setSteps(rec.steps.join("\n"));
       setImageUrl(rec.imageUrl ?? "");
       setFetchMsg(
-        `Prefilled — ${rec.ingredients.length} ingredients, ${rec.steps.length} steps${rec.imageUrl ? ", photo found" : ""}. Review and save.`,
+        `Filled in from the link: ${rec.ingredients.length} ingredients, ${rec.steps.length} steps${rec.imageUrl ? ", photo found" : ""}. Review and save.`,
       );
     });
   };
@@ -95,26 +94,26 @@ export function RecipeForm({
   return (
     <>
       {showImport && (
-        <div className="mt-4 rounded-xl border border-dashed border-neutral-300 p-3 dark:border-neutral-700">
+        <div className="card mt-4 p-5">
           <label className="text-sm font-medium">Import from a URL</label>
           <div className="mt-2 flex gap-2">
             <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className={`${input} min-w-0 flex-1`} />
-            <button type="button" onClick={doFetch} disabled={fetching || !url} className="rounded-lg bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200">
+            <button type="button" onClick={doFetch} disabled={fetching || !url} className="btn btn-primary">
               {fetching ? "Fetching…" : "Fetch"}
             </button>
           </div>
-          {fetchMsg && <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">{fetchMsg}</p>}
+          {fetchMsg && <p className="mt-2 text-sm text-ink2">{fetchMsg}</p>}
           {imageUrl && (
             <div className="mt-2 flex items-center gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={imageUrl} alt="" className="h-14 w-14 rounded-lg object-cover" />
-              <span className="text-xs text-neutral-500">This photo will be imported when you save.</span>
+              <span className="text-xs text-ink2">This photo will be imported when you save.</span>
             </div>
           )}
         </div>
       )}
 
-      <form action={action} className="mt-6 flex flex-col gap-4">
+      <form action={action} className="mt-6 flex flex-col gap-5">
         {recipeId && <input type="hidden" name="id" value={recipeId} />}
         {imageUrl && <input type="hidden" name="image_url" value={imageUrl} />}
 
@@ -125,23 +124,23 @@ export function RecipeForm({
 
         <div className="flex flex-col gap-1 text-sm">
           <span className="font-medium">Meal types</span>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <div className="mt-1 flex flex-wrap gap-1.5">
             {MEAL_TYPES.map((t) => (
-              <label key={t} className="flex items-center gap-1.5 capitalize">
-                <input type="checkbox" name="meal_types" value={t} checked={mealTypes.has(t)} onChange={() => toggleMeal(t)} />
+              <label key={t} className="chip capitalize has-[:checked]:border-go has-[:checked]:bg-go has-[:checked]:text-paper has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-go">
+                <input type="checkbox" name="meal_types" value={t} checked={mealTypes.has(t)} onChange={() => toggleMeal(t)} className="sr-only" />
                 {t}
               </label>
             ))}
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-3 items-end gap-3">
           <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Active min</span>
+            <span className="font-medium">Active minutes</span>
             <input name="active_min" inputMode="numeric" value={activeMin} onChange={(e) => setActiveMin(e.target.value)} className={input} />
           </label>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Total min</span>
+            <span className="font-medium">Total minutes</span>
             <input name="total_min" inputMode="numeric" value={totalMin} onChange={(e) => setTotalMin(e.target.value)} className={input} />
           </label>
           <label className="flex flex-col gap-1 text-sm">
@@ -152,20 +151,20 @@ export function RecipeForm({
 
         <div className="flex flex-col gap-1.5 text-sm">
           {FLAGS.map((f) => (
-            <label key={f.name} className="flex items-center gap-2">
-              <input type="checkbox" name={f.name} defaultChecked={initial.flags[f.name]} />
+            <label key={f.name} className="flex min-h-9 items-center gap-3 text-[0.9375rem]">
+              <input type="checkbox" className="h-5 w-5" name={f.name} defaultChecked={initial.flags[f.name]} />
               {f.label}
             </label>
           ))}
         </div>
 
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Ingredients <span className="font-normal text-neutral-400">(one per line)</span></span>
-          <textarea name="ingredients" rows={8} value={ingredients} onChange={(e) => setIngredients(e.target.value)} className={`${input} font-mono`} />
+          <span className="font-medium">Ingredients <span className="font-normal text-ink2">(one per line)</span></span>
+          <textarea name="ingredients" rows={8} value={ingredients} onChange={(e) => setIngredients(e.target.value)} className={input} />
         </label>
 
         <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">Steps <span className="font-normal text-neutral-400">(one per line)</span></span>
+          <span className="font-medium">Steps <span className="font-normal text-ink2">(one per line)</span></span>
           <textarea name="steps" rows={8} value={steps} onChange={(e) => setSteps(e.target.value)} className={input} />
         </label>
 
@@ -185,7 +184,7 @@ export function RecipeForm({
           <textarea name="notes" rows={2} defaultValue={initial.notes} className={input} />
         </label>
 
-        <button type="submit" className="self-start rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200">
+        <button type="submit" className="btn btn-primary !min-h-12 self-stretch sm:self-start sm:!px-8">
           {submitLabel}
         </button>
       </form>

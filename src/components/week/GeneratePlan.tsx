@@ -2,143 +2,168 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { dayLabel, type Day } from "@/lib/week";
-import { generateWeek, acceptProposals } from "@/app/week/[start]/ai-actions";
+import { DAYS, dayLabel } from "@/lib/week";
+import { generateWeek, acceptProposals, dismissDraft } from "@/app/week/[start]/ai-actions";
 import type { Proposal, WeekPlan } from "@/lib/ai/validate";
+import { DishThumb } from "@/components/DishArt";
+import { Icon } from "@/components/Icon";
 import { RecipePreviewSheet } from "@/components/RecipePreviewSheet";
+import { hueForRecipe } from "@/lib/hues";
+import { publicImageUrl } from "@/lib/storage";
 
-const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
-
-// Renders the week section's toolbar row (title, Generate button, plus any extra
-// controls passed as children) and, when a draft exists, the proposed plan
-// full-width below the row. Keeping the panel out of the row stops it from
-// stretching the toolbar wider than a phone screen.
-export function GeneratePlan({ start, title, children }: { start: string; title: string; children?: React.ReactNode }) {
-  const [plan, setPlan] = useState<WeekPlan | null>(null);
+// The week section's heading row plus, when there's a suggested plan, the plan
+// itself. `initialPlan` is one saved earlier: by the Sunday evening run, or by
+// tapping the button and leaving the page.
+export function GeneratePlan({
+  start,
+  title,
+  initialPlan,
+  fromSunday = false,
+  children,
+}: {
+  start: string;
+  title: string;
+  initialPlan: WeekPlan | null;
+  fromSunday?: boolean;
+  children?: React.ReactNode;
+}) {
+  const [plan, setPlan] = useState<WeekPlan | null>(initialPlan);
+  const [sunday, setSunday] = useState(fromSunday);
   const [error, setError] = useState<string | null>(null);
-  const [seen, setSeen] = useState<string[]>([]); // recipe ids proposed so far this session
+  const [seen, setSeen] = useState<string[]>(() => initialPlan?.proposals.map((p) => p.recipeId) ?? []);
   const [preview, setPreview] = useState<Proposal | null>(null);
-  const [pending, startT] = useTransition();
+  const [thinking, startThinking] = useTransition();
+  const [saving, startSaving] = useTransition();
   const router = useRouter();
+  const pending = thinking || saving;
 
-  // `fresh` starts a clean run (first Generate / after Dismiss); otherwise this
-  // is a Regenerate and we tell the server to avoid everything seen so far.
-  const generate = (fresh = false) => {
+  // A repeat run avoids everything already shown, so it brings new ideas.
+  const generate = () => {
     setError(null);
-    startT(async () => {
-      const avoid = fresh ? [] : seen;
-      const res = await generateWeek(start, avoid);
-      if (res.ok) {
-        setPlan(res.plan);
-        const ids = res.plan.proposals.map((p) => p.recipeId);
-        setSeen(fresh ? ids : [...avoid, ...ids]);
-      } else setError(res.error);
+    startThinking(async () => {
+      const res = await generateWeek(start, seen);
+      if (!res.ok) return setError(res.error);
+      setPlan(res.plan);
+      setSunday(false);
+      setSeen([...seen, ...res.plan.proposals.map((p) => p.recipeId)]);
     });
   };
 
   const accept = (proposals: Proposal[]) =>
-    new Promise<void>((resolve) => startT(async () => {
-      await acceptProposals(start, proposals);
-      setPlan((prev) => {
-        if (!prev) return null;
-        const takenKeys = new Set(proposals.map((p) => `${p.recipeId}|${p.day}|${p.kind}`));
-        const rest = prev.proposals.filter((p) => !takenKeys.has(`${p.recipeId}|${p.day}|${p.kind}`));
-        return rest.length ? { ...prev, proposals: rest } : null;
-      });
-      router.refresh();
-      resolve();
-    }));
-
-  const toolbar = (
-    <div className="flex items-center justify-between gap-2">
-      <h2 className={EYEBROW}>{title}</h2>
-      <div className="flex items-center gap-2">
-        {!plan && (
-          <button
-            onClick={() => generate(true)}
-            disabled={pending}
-            className="rounded-lg border border-[var(--rule)] bg-[var(--card)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--rule2)] disabled:opacity-50"
-          >
-            {pending ? "Thinking…" : "✨ Generate plan"}
-          </button>
-        )}
-        {children}
-      </div>
-    </div>
-  );
-
-  if (!plan) {
-    return (
-      <>
-        {toolbar}
-        {error && <p className="mt-1 text-right text-xs text-[var(--clay-bg)]">{error}</p>}
-      </>
+    new Promise<void>((resolve) =>
+      startSaving(async () => {
+        await acceptProposals(start, proposals);
+        const taken = new Set(proposals);
+        setPlan((prev) => {
+          const rest = prev?.proposals.filter((p) => !taken.has(p)) ?? [];
+          return prev && rest.length ? { ...prev, proposals: rest } : null;
+        });
+        router.refresh();
+        resolve();
+      }),
     );
-  }
+
+  const dismiss = () => {
+    setPlan(null);
+    setSeen([]);
+    startSaving(() => dismissDraft(start));
+  };
+
+  const ordered = plan ? [...plan.proposals].sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day)) : [];
+  // Only lunches whose cook is still on offer; accepted ones are on the plan.
+  const offered = new Set(ordered.map((p) => p.recipeId));
+  const lunches = plan?.lunches?.filter((l) => offered.has(l.recipeId)) ?? [];
 
   return (
     <>
-    {toolbar}
-    <section className="mt-3 rounded-xl border px-4 py-3" style={{ borderColor: "var(--go)", background: "var(--go-soft, var(--rule2))" }}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className={EYEBROW}>Proposed plan ✨</h2>
-          <p className="mt-0.5 text-sm">{plan.summary}</p>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 className="section-title">{title}</h2>
+        <div className="flex items-center gap-2">
+          {children}
+          {!plan && (
+            <button type="button" onClick={generate} disabled={pending} className="btn btn-sm btn-primary">
+              <Icon name="sparkle" size={16} /> {thinking ? "Planning…" : "Plan my week"}
+            </button>
+          )}
         </div>
-        <span className="shrink-0 font-mono text-[11px] text-[var(--ink2)]">
-          {plan.coverage.dinnersFilled}/{plan.coverage.dinnerTarget} din · {plan.coverage.lunchPortions}/{plan.coverage.lunchTarget} lun
-        </span>
       </div>
+      {error && <p role="alert" className="mt-2 text-sm text-clay">{error}</p>}
 
-      <ul className="mt-3 flex flex-col gap-1.5">
-        {plan.proposals.map((p) => (
-          <li key={`${p.recipeId}|${p.day}|${p.kind}`} className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-[var(--rule)] bg-[var(--card)]/60 px-3 py-2 text-sm">
-            <button type="button" onClick={() => setPreview(p)} className="min-w-0 flex-1 text-left" aria-label={`Preview ${p.title}`}>
-              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--ink2)]">
-                {dayLabel(p.day as Day)}{p.kind === "prep" ? " · prep" : ""}{p.multiplier > 1 ? ` · ×${p.multiplier}` : ""}
-              </span>
-              <span className="block truncate font-medium underline decoration-[var(--rule)] underline-offset-2">{p.title}</span>
-              {p.rationale && <span className="block truncate text-xs text-[var(--ink2)]">{p.rationale}</span>}
-            </button>
-            <button
-              onClick={() => accept([p])}
-              disabled={pending}
-              className="shrink-0 rounded-md border border-[var(--rule)] px-2 py-1 text-xs hover:bg-[var(--rule2)] disabled:opacity-50"
-            >
-              Add
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      <p className="mt-2 text-xs text-[var(--ink2)]">Tap a meal to see the recipe before adding it.</p>
-
-      {preview && (
-        <RecipePreviewSheet
-          source={{ kind: "library", recipeId: preview.recipeId, title: preview.title }}
-          multiplier={preview.multiplier}
-          context={[`Proposed for ${dayLabel(preview.day as Day)}${preview.kind === "prep" ? " (prep batch)" : " dinner"}`, preview.rationale].filter(Boolean).join(". ")}
-          action={{ label: `Add to ${dayLabel(preview.day as Day)}`, run: () => accept([preview]) }}
-          onClose={() => setPreview(null)}
-        />
+      {thinking && !plan && (
+        <div className="card mt-4 p-5" aria-live="polite">
+          <p className="font-medium">Planning your week</p>
+          <p className="mt-0.5 text-sm text-ink2">This takes about 15 seconds.</p>
+          <div className="mt-4 flex flex-col gap-3">
+            {[0, 1, 2].map((i) => <div key={i} className="skeleton h-14" />)}
+          </div>
+        </div>
       )}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          onClick={() => accept(plan.proposals)}
-          disabled={pending}
-          className="rounded-lg bg-[var(--go)] px-3 py-1.5 text-sm font-medium text-[var(--paper)] hover:opacity-90 disabled:opacity-50"
-        >
-          Accept all
-        </button>
-        <button onClick={() => generate(false)} disabled={pending} className="rounded-lg border border-[var(--rule)] px-3 py-1.5 text-sm hover:bg-[var(--rule2)] disabled:opacity-50">
-          {pending ? "…" : "Regenerate"}
-        </button>
-        <button onClick={() => { setPlan(null); setSeen([]); }} disabled={pending} className="rounded-lg px-3 py-1.5 text-sm text-[var(--ink2)] hover:text-[var(--ink)]">
-          Dismiss
-        </button>
-      </div>
-    </section>
+      {plan && (
+        <section className="card mt-4 overflow-hidden">
+          <div className="bg-go-soft px-5 py-4">
+            <h3 className="section-title">{sunday ? "Your week is ready to look over" : "Here's an idea for the week"}</h3>
+            <p className="mt-1 max-w-prose text-[0.9375rem] leading-relaxed">{plan.summary}</p>
+          </div>
+
+          <div className={`transition-opacity ${pending ? "pointer-events-none opacity-50" : ""}`}>
+            <h4 className="label px-5 pt-4">Dinners</h4>
+            <ul className="px-2.5 pb-1 pt-1 lg:grid lg:grid-cols-2">
+              {ordered.map((p) => (
+                <li key={`${p.recipeId}|${p.day}|${p.kind}`} className="flex items-center gap-1 rounded-xl hover:bg-rule2/60">
+                  <button type="button" onClick={() => setPreview(p)} aria-label={`Look at ${p.title}`} className="flex min-w-0 flex-1 items-center gap-3 p-2.5 text-left">
+                    <DishThumb imageUrl={publicImageUrl(p.imagePath)} title={p.title} hue={hueForRecipe(p.recipeId)} className="h-16 w-16" />
+                    <span className="min-w-0">
+                      <span className="block text-xs text-ink2">
+                        {dayLabel(p.day)}{p.kind === "prep" ? ", prep batch" : ""}{p.multiplier > 1 ? `, ${p.multiplier}× batch` : ""}
+                      </span>
+                      <span className="line-clamp-2 font-semibold leading-snug">{p.title}</span>
+                      {p.rationale && <span className="mt-0.5 line-clamp-2 text-[0.8125rem] leading-snug text-ink2">{p.rationale}</span>}
+                    </span>
+                  </button>
+                  <button type="button" onClick={() => accept([p])} className="icon-btn mr-1.5" aria-label={`Add ${p.title} to ${dayLabel(p.day)}`}>
+                    <Icon name="plus" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            {lunches.length > 0 && (
+              <>
+                <h4 className="label px-5 pt-3">Lunches, from the leftovers</h4>
+                <ul className="px-5 pb-1 pt-1.5 text-sm">
+                  {lunches.map((l) => (
+                    <li key={l.day} className="flex gap-3 py-1">
+                      <span className="w-24 shrink-0 text-ink2">{dayLabel(l.day)}</span>
+                      <span className="min-w-0 truncate">{l.title}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 px-5 pb-5 pt-4">
+            <button type="button" onClick={() => accept(plan.proposals)} disabled={pending} className="btn btn-primary">
+              {saving ? "Adding…" : "Use this plan"}
+            </button>
+            <button type="button" onClick={generate} disabled={pending} className="btn">
+              <Icon name="refresh" size={17} /> {thinking ? "Thinking…" : "Different ideas"}
+            </button>
+            <button type="button" onClick={dismiss} disabled={pending} className="btn btn-quiet">Dismiss</button>
+          </div>
+
+          {preview && (
+            <RecipePreviewSheet
+              source={{ kind: "library", recipeId: preview.recipeId, title: preview.title }}
+              multiplier={preview.multiplier}
+              context={`Suggested for ${dayLabel(preview.day)}${preview.kind === "prep" ? " as a prep batch" : " dinner"}`}
+              action={{ label: `Add to ${dayLabel(preview.day)}`, run: () => accept([preview]) }}
+              onClose={() => setPreview(null)}
+            />
+          )}
+        </section>
+      )}
     </>
   );
 }

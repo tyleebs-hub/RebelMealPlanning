@@ -217,7 +217,7 @@ households
 
 weeks
   id uuid pk
-  start_date date             -- Monday
+  start_date date             -- Sunday
   household_id text not null default 'leber'
   unique (household_id, start_date)
   created_at timestamptz
@@ -344,6 +344,11 @@ coverage. Nothing an AI produced becomes a real cook event without a tap.
   plan" button on the week view proposes cooks + multipliers to fill empty dinners and
   close the lunch gap, respecting locked cooks and Friday pizza. Renders as a draft; accept
   all / accept one / regenerate; accepting commits cooks and runs the lunch auto-fill.
+- **Sunday draft** (`/api/cron/daily`, scheduled in `vercel.json`): Sunday around 8pm
+  Pacific, the same planner drafts Monday through Saturday for the Leber household and
+  leaves it waiting on the week view, with a banner on Today and Vote. Monday retries if it
+  failed. It's still only a suggestion until accepted. The job runs daily because it also
+  keeps Supabase's free tier from pausing. Optional `CRON_SECRET` locks the route to Vercel.
 - **Charity's Swap** (`swapSlot`/`applySwap`): a swap control on filled dinner slots (week
   page and vote page) returns 3 alternatives; picking one replaces the slot and re-runs
   auto-fill to keep coverage intact.
@@ -354,7 +359,10 @@ coverage. Nothing an AI produced becomes a real cook event without a tap.
 
 Engine lives in `src/lib/ai/` (client, context, prompt, validate). Context = plannable
 library + last 3 weeks of cook history + current week state, assembled server-side from
-Supabase and sent as prompt context. Draft state is client-side only (no persistence).
+Supabase and sent as prompt context. The current suggested plan is saved per household as
+JSON in `app_settings` under `week_draft` (`src/lib/week-draft.ts`); chat and swaps are
+client-side only. `assignLunches` in `src/lib/week.ts` is the one set of lunch rules, used
+by the real auto-fill and by the lunches shown on a suggestion.
 
 ## Family food preferences
 
@@ -373,6 +381,7 @@ Exclude, as hard filters not soft preferences:
 - Cottage cheese
 - Ghee
 - Heavily processed convenience food
+- Leeks, and anything mushroom-heavy (Leber household)
 
 Out of scope for **planning**: breakfast, snacks, desserts, drinks. No slots, no coverage
 targets, no grocery generation for them. They exist in the library as labeled recipes only

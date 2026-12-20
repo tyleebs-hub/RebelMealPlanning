@@ -4,7 +4,6 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Ingredient, Recipe, Step } from "@/lib/types";
 import { RecipeForm, type RecipeFormInitial } from "@/components/RecipeForm";
 import { updateRecipe } from "../actions";
-import { AppHeader } from "@/components/AppHeader";
 import { currentHousehold } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -49,12 +48,11 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <AppHeader active="recipes" />
-      <main className="mx-auto max-w-2xl px-4 py-6 sm:py-10">
-        <Link href={`/recipes/${id}`} className="text-sm text-[var(--ink2)] transition-colors hover:text-[var(--ink)]">
-          ← {r.title}
+      <main className="mx-auto w-full max-w-2xl px-4 py-5 sm:py-8">
+        <Link href={`/recipes/${id}`} className="link text-sm">
+          Back to {r.title}
         </Link>
-        <h1 className="mt-3 text-2xl font-bold tracking-tight">Edit recipe</h1>
+        <h1 className="page-title mt-2">Edit recipe</h1>
         <RecipeForm action={updateRecipe} initial={initial} recipeId={id} submitLabel="Save changes" />
       </main>
     </>

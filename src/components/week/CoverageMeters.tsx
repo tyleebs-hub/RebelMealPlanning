@@ -1,33 +1,20 @@
+import Link from "next/link";
+import { money, type WeeklyCost } from "@/lib/cost";
 import type { Coverage } from "@/lib/week";
 
-const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
-
-function Meter({
-  label,
-  value,
-  target,
-  color,
-  unit,
-}: {
-  label: string;
-  value: number;
-  target: number;
-  color: string;
-  unit: string;
-}) {
-  const pct = Math.min(100, Math.round((value / target) * 100));
-  const done = value >= target;
+function Meter({ label, value, target, color }: { label: string; value: number; target: number; color: string }) {
+  const pct = target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
   return (
     <div className="flex-1">
-      <div className="flex items-baseline justify-between">
-        <span className={EYEBROW}>{label}</span>
-        <span className="font-mono text-xs" style={{ color: done ? color : "var(--ink2)" }}>
-          {value}/{target} {unit}
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="label">{label}</span>
+        <span className="whitespace-nowrap text-sm text-ink2">
+          <span className="text-lg font-semibold tabular-nums text-ink">{value}</span> of {target}
         </span>
       </div>
-      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[var(--rule2)]">
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-rule2">
         <div
-          className="h-full rounded-full transition-[width] duration-300 ease-out motion-reduce:transition-none"
+          className="h-full rounded-full transition-[width] duration-[350ms] ease-out motion-reduce:transition-none"
           style={{ width: `${pct}%`, background: color }}
         />
       </div>
@@ -35,33 +22,51 @@ function Meter({
   );
 }
 
-export function CoverageMeters({ coverage, spare, lunchServings }: { coverage: Coverage; spare: number; lunchServings: number }) {
+// The headline readout: how much of the week is handled, what it costs, and the
+// one thing to do next.
+export function CoverageMeters({
+  start,
+  coverage,
+  spare,
+  lunchServings,
+  cost,
+}: {
+  start: string;
+  coverage: Coverage;
+  spare: number;
+  lunchServings: number;
+  cost: WeeklyCost;
+}) {
   const shortBy = Math.max(0, coverage.lunchTarget - coverage.lunchPortions);
   const guidance =
-    shortBy > 0
-      ? spare >= lunchServings
-        ? `${shortBy} lunch portions short — you have ${spare} spare portions cooked, so assign them to a lunch slot.`
-        : `${shortBy} lunch portions short — raise a dinner multiplier or add a prep batch.`
-      : null;
+    coverage.dinnersFilled === 0
+      ? null
+      : shortBy === 0
+        ? "Lunches are covered."
+        : spare >= lunchServings
+          ? `You have ${spare} spare servings cooked. Auto-fill lunches to put them to use.`
+          : "Make a bigger batch of an early dinner to cover more lunches.";
 
   return (
-    <div className="rounded-xl border border-[var(--rule)] bg-[var(--card)] p-4">
-      <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
-        <Meter label="Dinners" value={coverage.dinnersFilled} target={coverage.dinnerTarget} color="var(--go)" unit="filled" />
-        <Meter label="Lunch portions" value={coverage.lunchPortions} target={coverage.lunchTarget} color="var(--amber)" unit="covered" />
-        <div className="sm:w-32">
-          <span className={EYEBROW}>Unassigned</span>
-          <div className="mt-1 flex items-baseline gap-1.5">
-            <span className="font-mono text-xl font-medium tabular-nums">{spare}</span>
-            <span className="text-xs text-[var(--ink2)]">{spare === 0 ? "none spare" : "cooked, unclaimed"}</span>
-          </div>
-        </div>
+    <div className="card p-5">
+      <div className="flex gap-6 sm:gap-10">
+        <Meter label="Dinners" value={coverage.dinnersFilled} target={coverage.dinnerTarget} color="var(--go)" />
+        <Meter label="Lunches" value={coverage.lunchPortions} target={coverage.lunchTarget} color="var(--amber)" />
       </div>
-
-      {guidance && (
-        <div className="mt-3 flex items-start gap-2 border-t border-[var(--rule2)] pt-3 text-sm text-[var(--ink2)]">
-          <span aria-hidden style={{ color: "var(--amber)" }}>→</span>
+      {(guidance || cost.total > 0) && (
+        <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-sm text-ink2">
           <span>{guidance}</span>
+          {cost.total > 0 && (
+            <span>
+              <span className="font-semibold tabular-nums text-ink">{money(cost.total)}</span> this week
+              {cost.unpricedCooks > 0 && (
+                <>
+                  {", "}
+                  <Link href={`/week/${start}/grocery`} className="link">{cost.unpricedCooks} without a price</Link>
+                </>
+              )}
+            </span>
+          )}
         </div>
       )}
     </div>

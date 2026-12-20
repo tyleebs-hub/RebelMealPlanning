@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DAYS,
   addDaysIso,
+  assignLunches,
+  daysGoneBy,
   computeCoverage,
   computeLedger,
   dateForDay,
@@ -164,5 +166,46 @@ describe("coverage", () => {
     const c = computeCoverage([slot("tue", "lunch", "leftover", "x")], mom);
     expect(c.lunchPortions).toBe(3);
     expect(c.lunchTarget).toBe(15);
+  });
+});
+
+describe("lunch auto-fill", () => {
+  it("spreads a big batch over the days after it's cooked", () => {
+    const chili = cook("chili", 4, 3); // Monday: 12 servings, 8 spare
+    expect(assignLunches([chili], [], CFG)).toEqual(
+      (["tue", "wed", "thu", "fri"] as const).map((day) => ({ day, cookId: "chili" })),
+    );
+  });
+
+  it("skips filled lunches and recipes that don't reheat", () => {
+    const chili = cook("chili", 4, 2);
+    const fish = { ...cook("fish", 4, 8), recipe: { ...cook("fish", 4, 8).recipe, reheats_well: false } };
+    const got = assignLunches([chili, fish], [slot("tue", "lunch", "out")], CFG);
+    expect(got).toEqual([{ day: "wed", cookId: "chili" }, { day: "thu", cookId: "chili" }]);
+  });
+
+  it("counts lunches already claimed", () => {
+    const chili = cook("chili", 4, 2); // 4 spare, 2 taken
+    expect(assignLunches([chili], [slot("tue", "lunch", "leftover", "chili")], CFG)).toHaveLength(1);
+  });
+});
+
+describe("days gone by", () => {
+  it("on Sunday evening, only Sunday is over", () => {
+    expect(daysGoneBy(SUN, SUN, true)).toEqual(["sun"]);
+    expect(daysGoneBy(SUN, SUN)).toEqual([]);
+  });
+  it("mid-week, earlier days are over; other weeks are untouched", () => {
+    expect(daysGoneBy(SUN, "2026-10-07")).toEqual(["sun", "mon", "tue"]);
+    expect(daysGoneBy("2026-10-11", "2026-10-07")).toEqual([]);
+    expect(daysGoneBy("2026-09-27", "2026-10-07")).toEqual([]);
+  });
+  it("the 04:00 UTC run lands on Sunday evening out west, winter and summer", () => {
+    vi.useFakeTimers();
+    for (const t of ["2026-12-21T04:00:00Z", "2026-12-21T04:59:00Z", "2026-07-06T04:00:00Z"]) {
+      vi.setSystemTime(new Date(t));
+      expect(dayNameOf(todayIso(tzFor("leber")))).toBe("sun");
+    }
+    vi.useRealTimers();
   });
 });

@@ -19,7 +19,7 @@ export function StarRating({
   prompt?: string;
 }) {
   const [stars, setStars] = useState<number | null>(mine);
-  const [pending, startT] = useTransition();
+  const [, startT] = useTransition();
 
   const rate = (n: number) => {
     const next = stars === n ? null : n;
@@ -33,7 +33,7 @@ export function StarRating({
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]">
+      <span className="label">
         {stars ? "Your rating" : prompt}
       </span>
       <div className="flex items-center" role="group" aria-label="Rate this recipe">
@@ -44,10 +44,9 @@ export function StarRating({
               key={n}
               type="button"
               onClick={() => rate(n)}
-              disabled={pending}
               aria-label={`${n} star${n === 1 ? "" : "s"}`}
               aria-pressed={stars === n}
-              className="flex h-9 w-8 items-center justify-center text-xl leading-none transition-colors disabled:opacity-60"
+              className="flex h-10 w-9 items-center justify-center text-2xl leading-none transition-transform active:scale-90"
               style={{ color: on ? "var(--amber)" : "var(--ink2)" }}
             >
               {on ? "★" : "☆"}
@@ -56,7 +55,7 @@ export function StarRating({
         })}
       </div>
       {others.length > 0 && (
-        <span className="text-xs text-[var(--ink2)]">
+        <span className="text-xs text-ink2">
           {others.map((o) => `${NAME[o.who] ?? o.who} ${"★".repeat(o.stars)}`).join(" · ")}
         </span>
       )}

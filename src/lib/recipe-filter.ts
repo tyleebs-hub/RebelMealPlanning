@@ -31,9 +31,9 @@ export const MEAL_TYPES: MealType[] = [
 ];
 
 export const TIME_OPTIONS: { label: string; value: number }[] = [
-  { label: "≤ 15 min", value: 15 },
-  { label: "≤ 30 min", value: 30 },
-  { label: "≤ 45 min", value: 45 },
+  { label: "15 min or less", value: 15 },
+  { label: "30 min or less", value: 30 },
+  { label: "45 min or less", value: 45 },
 ];
 
 export function matchesFilters(

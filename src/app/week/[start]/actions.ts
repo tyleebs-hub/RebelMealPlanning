@@ -7,7 +7,7 @@ import { weekIdForStart, loadWeek } from "@/lib/week-data";
 import { currentSession, requireAuth, requireHousehold } from "@/lib/session";
 import { signSession } from "@/lib/auth";
 import { loadHouseholdConfig } from "@/lib/household";
-import { DAYS, earliestLunchIndex, type Day, type Meal } from "@/lib/week";
+import { DAYS, assignLunches, earliestLunchIndex, type Day, type LunchSource, type Meal, type Slot } from "@/lib/week";
 import { fetchRecipeFromUrl } from "@/app/recipes/new/actions";
 import { parseIngredient } from "@/lib/ingredient-parse";
 
@@ -308,64 +308,11 @@ export async function autoFillLunches(start: string) {
     sb.from("slots").select("day,meal,fill_type,cook_event_id").eq("week_id", weekId),
   ]);
 
-  const events = (cookEvents ?? []) as unknown as {
-    id: string;
-    multiplier: number;
-    kind: string;
-    day: Day | null;
-    recipe: { base_servings: number; reheats_well: boolean };
-  }[];
-  const earliestById = new Map(
-    events.map((e) => [e.id, earliestLunchIndex({ day: e.day, kind: e.kind === "prep" ? "prep" : "dinner" })]),
-  );
-  const allSlots = (slots ?? []) as { day: string; meal: string; fill_type: string | null; cook_event_id: string | null }[];
-
-  // Running available per event.
-  const available = new Map<string, number>();
-  for (const ce of events) {
-    const produced = ce.recipe.base_servings * ce.multiplier;
-    const reserved = ce.kind === "dinner" ? cfg.dinnerServings : 0;
-    available.set(ce.id, produced - reserved);
-  }
-  for (const s of allSlots) {
-    if (s.fill_type === "leftover" && s.cook_event_id) {
-      available.set(s.cook_event_id, (available.get(s.cook_event_id) ?? 0) - cfg.lunchServings);
-    }
-  }
-
-  const lunchFilled = new Set(
-    allSlots.filter((s) => s.meal === "lunch" && s.fill_type).map((s) => s.day),
-  );
-
-  const reheatable = new Set(events.filter((e) => e.recipe.reheats_well).map((e) => e.id));
-
-  const newSlots: {
-    week_id: string;
-    day: Day;
-    meal: Meal;
-    fill_type: string;
-    cook_event_id: string;
-  }[] = [];
-
-  for (let li = 0; li < DAYS.length; li++) {
-    const day = DAYS[li];
-    if (lunchFilled.has(day)) continue;
-    // pick reheatable event with the most available >= lunchServings that is
-    // already cooked by this day (a leftover can't precede its cook).
-    let best: string | null = null;
-    let bestAvail = cfg.lunchServings - 1;
-    for (const [id, avail] of available) {
-      if (!reheatable.has(id)) continue;
-      if ((earliestById.get(id) ?? 0) > li) continue; // not cooked yet
-      if (avail > bestAvail) {
-        best = id;
-        bestAvail = avail;
-      }
-    }
-    if (!best) continue;
-    available.set(best, available.get(best)! - cfg.lunchServings);
-    newSlots.push({ week_id: weekId, day, meal: "lunch", fill_type: "leftover", cook_event_id: best });
-  }
+  const newSlots = assignLunches(
+    (cookEvents ?? []) as unknown as LunchSource[],
+    (slots ?? []) as Pick<Slot, "day" | "meal" | "fill_type" | "cook_event_id">[],
+    cfg,
+  ).map(({ day, cookId }) => ({ week_id: weekId, day, meal: "lunch" as Meal, fill_type: "leftover", cook_event_id: cookId }));
 
   if (newSlots.length > 0) {
     await sb.from("slots").upsert(newSlots, { onConflict: "week_id,day,meal" });

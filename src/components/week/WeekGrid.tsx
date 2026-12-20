@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   closestCenter,
   useSensor,
@@ -18,15 +18,20 @@ import {
 import { MultiplierStepper } from "./MultiplierStepper";
 import { pickCook, assignLeftover, setOut, clearSlot, deleteCookEvent, moveSlot, addCustomMeal } from "@/app/week/[start]/actions";
 import type { Hue } from "@/lib/hues";
+import { DishThumb } from "@/components/DishArt";
+import { Icon } from "@/components/Icon";
 import { RecipeFilterBar } from "@/components/RecipeFilterBar";
+import { Sheet } from "@/components/Sheet";
 import { SwapSheet } from "@/components/week/SwapSheet";
 import { EMPTY_FILTERS, matchesFilters, type RecipeFilters } from "@/lib/recipe-filter";
+import { minutes } from "@/components/recipe-meta";
 import type { MealType } from "@/lib/types";
-import { dayIndex, earliestLunchIndex, type Day } from "@/lib/week";
+import { dayIndex, dayLabel, earliestLunchIndex, type Day } from "@/lib/week";
 
 export type SlotView = {
   fill: "cook" | "leftover" | "out" | "empty";
   title?: string;
+  imageUrl?: string | null;
   hue?: Hue;
   multiplier?: number;
   produced?: number;
@@ -38,7 +43,7 @@ export type SlotView = {
   early?: boolean;
   outLabel?: string;
 };
-export type DayView = { day: string; label: string; dateLabel: string; dinner: SlotView; lunch: SlotView };
+export type DayView = { day: string; label: string; dateLabel: string; isToday?: boolean; isPast?: boolean; dinner: SlotView; lunch: SlotView };
 export type PickerCook = { id: string; title: string; day: string; kind: "dinner" | "prep"; available: number; reheats: boolean; hue: Hue };
 export type PickerRecipe = {
   id: string;
@@ -51,7 +56,6 @@ export type PickerRecipe = {
   reheats_well: boolean;
 };
 
-const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
 const DINNER_OUT = ["Costco pizza", "Domino's", "Champ's", "Out to dinner", "Leftovers"];
 const LUNCH_OUT = ["Out to lunch", "Sandwiches", "Grab bag"];
 
@@ -74,16 +78,15 @@ export function WeekGrid({
   const [activeMeal, setActiveMeal] = useState<"dinner" | "lunch" | null>(null);
   const [, startMove] = useTransition();
   const router = useRouter();
+  // Mouse and touch separately: on a phone, dragging takes a short hold so a
+  // swipe always scrolls.
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
   );
 
-  const activeView = active
-    ? active.meal === "dinner"
-      ? days.find((d) => d.day === active.day)?.dinner
-      : days.find((d) => d.day === active.day)?.lunch
-    : undefined;
+  const activeDay = active ? days.find((d) => d.day === active.day) : undefined;
+  const activeView = active && activeDay ? activeDay[active.meal] : undefined;
 
   const onDragStart = (e: DragStartEvent) =>
     setActiveMeal((e.active.data.current as { meal?: "dinner" | "lunch" })?.meal ?? null);
@@ -101,32 +104,33 @@ export function WeekGrid({
   return (
     <>
       <DndContext id="week-grid" sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveMeal(null)}>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
-        {days.map((d) => (
-          <div key={d.day} className="rounded-xl border border-[var(--rule)] bg-[var(--card)] p-3">
-            <div className="flex items-baseline justify-between">
-              <span className="font-display text-[15px]">{d.label}</span>
-              <span className={`font-mono ${EYEBROW}`}>{d.dateLabel}</span>
-            </div>
-            <div className="mt-2.5 flex flex-col gap-2.5">
-              <SlotCell start={start} day={d.day} meal="lunch" view={d.lunch} aiEnabled={aiEnabled} activeMeal={activeMeal} onOpen={() => setActive({ day: d.day, meal: "lunch" })} />
-              <SlotCell start={start} day={d.day} meal="dinner" view={d.dinner} aiEnabled={aiEnabled} activeMeal={activeMeal} onOpen={() => setActive({ day: d.day, meal: "dinner" })} />
-            </div>
-          </div>
-        ))}
-      </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7 lg:gap-2.5">
+          {days.map((d) => (
+            <section key={d.day} className={`card p-2.5 ${d.isToday ? "!border-go" : ""} ${d.isPast ? "opacity-70" : ""}`}>
+              <div className="flex items-baseline justify-between gap-2 px-1.5 pb-2 pt-0.5">
+                <h3 className="font-display text-base font-bold tracking-tight lg:text-[0.9375rem]">{d.label}</h3>
+                <span className={`whitespace-nowrap text-xs ${d.isToday ? "font-semibold text-go" : "text-ink2"}`}>{d.isToday ? "Today" : d.dateLabel}</span>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {(["lunch", "dinner"] as const).map((meal) => (
+                  <SlotCell key={meal} start={start} day={d.day} dayName={d.label} meal={meal} view={d[meal]} activeMeal={activeMeal} onOpen={() => setActive({ day: d.day, meal })} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       </DndContext>
 
-      {active && (
+      {active && activeView && (
         <PickerSheet
           start={start}
           day={active.day}
           meal={active.meal}
-          filled={activeView ? activeView.fill !== "empty" : false}
-          currentRecipeId={activeView?.recipeId}
+          view={activeView}
           cooks={cooks}
           recipes={recipes}
           sauces={sauces}
+          aiEnabled={aiEnabled}
           onClose={() => setActive(null)}
         />
       )}
@@ -135,26 +139,23 @@ export function WeekGrid({
 }
 
 // Wraps a Slot to make it draggable (when filled) and a drop target. Same-meal
-// drops only — the other row's slots are disabled while dragging.
+// drops only: the other meal's slots are disabled while dragging.
 function SlotCell({
   activeMeal,
   ...props
 }: {
   start: string;
   day: string;
+  dayName: string;
   meal: "dinner" | "lunch";
   view: SlotView;
   onOpen: () => void;
-  aiEnabled: boolean;
   activeMeal: "dinner" | "lunch" | null;
 }) {
   const { day, meal, view } = props;
   const draggable = view.fill !== "empty";
   const drag = useDraggable({ id: `drag:${day}:${meal}`, data: { day, meal }, disabled: !draggable });
   const drop = useDroppable({ id: `drop:${day}:${meal}`, data: { day, meal }, disabled: activeMeal !== null && activeMeal !== meal });
-  const style = drag.transform
-    ? { transform: `translate(${drag.transform.x}px, ${drag.transform.y}px)` }
-    : undefined;
   const setRefs = (el: HTMLElement | null) => {
     drag.setNodeRef(el);
     drop.setNodeRef(el);
@@ -162,128 +163,98 @@ function SlotCell({
   return (
     <div
       ref={setRefs}
-      style={style}
-      className={`relative rounded-lg transition-shadow ${drag.isDragging ? "z-50 opacity-60" : ""} ${drop.isOver && !drag.isDragging ? "outline outline-2 outline-offset-1 outline-[var(--go)]" : ""} ${draggable ? "cursor-grab active:cursor-grabbing" : ""}`}
-      {...(draggable ? { ...drag.attributes, ...drag.listeners } : {})}
+      style={drag.transform ? { transform: `translate(${drag.transform.x}px, ${drag.transform.y}px)` } : undefined}
+      className={`relative rounded-xl ${drag.isDragging ? "z-20 scale-[1.02] opacity-90 shadow-lg" : ""} ${drop.isOver && !drag.isDragging ? "outline outline-2 outline-go" : ""}`}
+      {...(draggable ? drag.listeners : {})}
     >
       <Slot {...props} />
     </div>
   );
 }
 
+// One meal. A row on phones; on wide screens the photo sits on top. The whole
+// thing opens the slot's sheet; the batch stepper stays directly tappable.
+// Meals that share a cook share its color: the bar marks the cook, and the
+// lunches riding on it are tinted.
 function Slot({
   start,
-  day,
+  dayName,
   meal,
   view,
   onOpen,
-  aiEnabled,
 }: {
   start: string;
-  day: string;
+  dayName: string;
   meal: "dinner" | "lunch";
   view: SlotView;
   onOpen: () => void;
-  aiEnabled: boolean;
 }) {
   const label = meal === "dinner" ? "Dinner" : "Lunch";
-  // Fixed heights per meal so dinner rows and lunch rows align across all days.
-  const H = meal === "dinner" ? "h-[168px]" : "h-[128px]";
-  const [, startT] = useTransition();
-  // AI swap on filled dinner slots (icon button, left of the clear button).
-  const swapBtn =
-    aiEnabled && meal === "dinner" ? (
-      <SwapSheet
-        start={start}
-        day={day as Day}
-        meal="dinner"
-        label="⇄"
-        className="absolute right-8 top-1.5 flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--ink)]"
-      />
-    ) : null;
-  const clear = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    // Clearing a cook removes the cook event (and its dependent leftovers);
-    // clearing a leftover/out just empties the slot.
-    if (view.fill === "cook" && view.cookEventId) {
-      startT(() => deleteCookEvent(start, view.cookEventId!));
-    } else {
-      startT(() => clearSlot(start, day as never, meal));
-    }
-  };
 
   if (view.fill === "empty") {
     return (
       <button
+        type="button"
         onClick={onOpen}
-        className={`flex ${H} w-full flex-col items-center justify-center rounded-lg border border-dashed border-[var(--rule)] text-sm font-medium text-[var(--ink2)] hover:border-[var(--ink2)] hover:text-[var(--ink)]`}
+        aria-label={`Add ${dayName} ${meal}`}
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-dashed border-rule px-3 text-sm font-medium text-ink2 transition-colors hover:border-ink2 hover:text-ink lg:min-h-16 lg:justify-center lg:px-1"
       >
-        + {label}
+        <Icon name="plus" size={16} />
+        {label}
       </button>
     );
   }
 
   if (view.fill === "out") {
     return (
-      <div onClick={onOpen} className={`relative ${H} cursor-pointer overflow-hidden rounded-lg border border-dashed border-[var(--rule)] px-3 py-2`}>
-        <div className={EYEBROW}>{label}</div>
-        <div className="mt-1 line-clamp-3 text-sm text-[var(--ink2)]">{view.outLabel || "Out"}</div>
-        <ClearBtn onClick={clear} />
-      </div>
-    );
-  }
-
-  if (view.fill === "leftover") {
-    return (
-      <div
+      <button
+        type="button"
         onClick={onOpen}
-        className={`relative ${H} flex cursor-pointer flex-col overflow-hidden rounded-lg border border-[var(--rule)] px-3 py-2`}
-        style={{ borderLeftColor: view.hue?.bg, borderLeftWidth: 4, background: view.hue?.soft }}
+        className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-rule2 px-3 py-2.5 text-left transition-colors hover:bg-rule lg:flex-col lg:items-start lg:gap-0.5"
       >
-        <div className={EYEBROW}>{label} · leftover</div>
-        <div className="mt-0.5 line-clamp-2 text-sm font-semibold leading-tight">{view.title}</div>
-        <div className="mt-auto line-clamp-2 font-mono text-[11px]" style={{ color: view.short || view.early ? "var(--clay-bg)" : view.hue?.text }}>
-          {view.early
-            ? `⚠ cooked ${view.fromDay} — not made yet`
-            : view.short
-              ? "not enough cooked"
-              : `from ${view.fromDay} · 2 portions${view.sauce ? ` · ${view.sauce}` : ""}`}
-        </div>
-        {swapBtn}
-        <ClearBtn onClick={clear} />
-      </div>
+        <span className="label w-12 shrink-0">{label}</span>
+        <span className="text-sm font-medium">{view.outLabel || "Out"}</span>
+      </button>
     );
   }
 
-  // cook
+  const cook = view.fill === "cook";
+  const warn = !cook && (view.early || view.short);
   return (
-    <div
-      onClick={onOpen}
-      className={`relative ${H} flex cursor-pointer flex-col overflow-hidden rounded-lg border border-[var(--rule)] bg-[var(--card)] px-3 py-2`}
-      style={{ borderLeftColor: view.hue?.bg, borderLeftWidth: 4 }}
-    >
-      <div className={EYEBROW}>{label} · cook</div>
-      <div className="mt-0.5 line-clamp-2 text-sm font-semibold leading-tight">{view.title}</div>
-      <div className="font-mono text-[11px]" style={{ color: view.hue?.text }}>{view.produced} servings</div>
-      <div className="mt-auto pt-1" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-        {view.cookEventId && <MultiplierStepper start={start} cookEventId={view.cookEventId} value={view.multiplier ?? 1} />}
+    <div className="group relative overflow-hidden rounded-xl" style={{ background: cook ? undefined : view.hue?.soft }}>
+      <button type="button" onClick={onOpen} aria-label={`${dayName} ${meal}: ${view.title}`} className="absolute inset-0 z-0 rounded-xl transition-colors hover:bg-ink/[0.04]" />
+      <div className={`pointer-events-none relative flex gap-3 pl-3.5 lg:flex-col lg:gap-2 lg:pl-2.5 ${cook ? "py-1" : "py-2 pr-2"}`}>
+        <span aria-hidden className="absolute inset-y-1 left-0.5 w-1 rounded-full" style={{ background: view.hue?.bg }} />
+        {view.hue && (
+          <DishThumb
+            imageUrl={view.imageUrl}
+            title={view.title ?? "?"}
+            hue={view.hue}
+            className={cook ? "h-[4.5rem] w-[4.5rem] lg:h-auto lg:w-full lg:aspect-[4/3]" : "h-11 w-11 lg:hidden"}
+          />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="text-xs text-ink2">{cook ? label : `${label}, leftovers`}</span>
+          <span className="line-clamp-2 text-[0.9375rem] font-semibold leading-snug lg:line-clamp-3 lg:text-sm">{view.title}</span>
+          {cook ? (
+            <div className="mt-auto flex items-center justify-between gap-2 pt-1 lg:flex-col lg:items-start">
+              <span className="text-xs text-ink2">Makes {view.produced}</span>
+              <span className="pointer-events-auto" onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+                {view.cookEventId && <MultiplierStepper start={start} cookEventId={view.cookEventId} value={view.multiplier ?? 1} />}
+              </span>
+            </div>
+          ) : (
+            <span className="mt-0.5 text-xs" style={{ color: warn ? "var(--clay-bg)" : view.hue?.text }}>
+              {view.early
+                ? `Cooked ${view.fromDay}, so it's not made yet`
+                : view.short
+                  ? "Not enough cooked"
+                  : [view.fromDay === "prep" ? "From a prep batch" : `From ${view.fromDay}`, view.sauce].filter(Boolean).join(", ")}
+            </span>
+          )}
+        </div>
       </div>
-      {swapBtn}
-      <ClearBtn onClick={clear} />
     </div>
-  );
-}
-
-function ClearBtn({ onClick }: { onClick: (e: React.MouseEvent) => void }) {
-  return (
-    <button
-      onClick={onClick}
-      onPointerDown={(e) => e.stopPropagation()}
-      aria-label="Clear slot"
-      className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--clay-bg)]"
-    >
-      ✕
-    </button>
   );
 }
 
@@ -291,23 +262,24 @@ function PickerSheet({
   start,
   day,
   meal,
-  filled,
-  currentRecipeId,
+  view,
   cooks,
   recipes,
   sauces,
+  aiEnabled,
   onClose,
 }: {
   start: string;
   day: string;
   meal: "dinner" | "lunch";
-  filled: boolean;
-  currentRecipeId?: string;
+  view: SlotView;
   cooks: PickerCook[];
   recipes: PickerRecipe[];
   sauces: string[];
+  aiEnabled: boolean;
   onClose: () => void;
 }) {
+  const filled = view.fill !== "empty";
   // Opening +dinner / +lunch pre-selects that meal filter; the cook can widen it.
   const [filters, setFilters] = useState<RecipeFilters>({ ...EMPTY_FILTERS, meals: [meal] });
   const [sauce, setSauce] = useState("");
@@ -360,112 +332,128 @@ function PickerSheet({
     startT(() => setOut(fd));
     onClose();
   };
+  // Clearing a cook removes the cook itself (and the lunches riding on it);
+  // clearing a leftover or a night out just empties the slot.
   const doClear = () => {
-    startT(() => clearSlot(start, day as never, meal));
+    if (view.fill === "cook" && view.cookEventId) startT(() => deleteCookEvent(start, view.cookEventId!));
+    else startT(() => clearSlot(start, day as never, meal));
     onClose();
   };
 
-  const btn = "rounded-lg border border-[var(--rule)] bg-[var(--card)] px-3 py-2 text-sm hover:border-[var(--ink2)]";
+  const dayName = dayLabel(day as Day);
+  const extras = `Servings beyond ${meal === "dinner" ? "that dinner" : "this lunch"} become leftovers you can use for lunches.`;
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-[rgba(18,26,22,0.42)] p-0 backdrop-blur-[1px] sm:items-center sm:p-6"
-      onClick={onClose}
-    >
-      <div
-        className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[var(--rule)] bg-[var(--card)] sm:rounded-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sticky top-0 flex items-center justify-between gap-2 border-b border-[var(--rule)] bg-[var(--card)] px-4 py-3">
-          <span className="font-display text-base capitalize">Fill {day} {meal}</span>
-          <div className="flex shrink-0 items-center gap-2">
-            {currentRecipeId && (
-              <Link href={`/recipes/${currentRecipeId}`} className={`${btn} px-2 py-1`}>
-                View recipe →
+    <Sheet title={`${dayName} ${meal}`} subtitle={filled ? (view.title ?? view.outLabel) : undefined} onClose={onClose}>
+      <div className="flex flex-col gap-7 p-5">
+        {filled && (
+          <div className="flex flex-wrap gap-2">
+            {view.recipeId && (
+              <Link href={`/recipes/${view.recipeId}`} className="btn">
+                <Icon name="recipes" size={18} /> View recipe
               </Link>
             )}
-            <button onClick={onClose} className={`${btn} px-2 py-1`}>Close</button>
+            {aiEnabled && meal === "dinner" && view.fill !== "out" && (
+              <SwapSheet start={start} day={day as Day} meal="dinner" onDone={onClose} className="btn">
+                <Icon name="swap" size={18} /> Swap it
+              </SwapSheet>
+            )}
+            <button type="button" onClick={doClear} className="btn text-clay">
+              <Icon name="close" size={18} /> Remove
+            </button>
           </div>
-        </div>
+        )}
 
-        <div className="flex flex-col gap-4 p-4">
-          {meal === "lunch" && (
-            <div>
-              <div className={`${EYEBROW} mb-2`}>From what&apos;s already cooking</div>
-              {leftoverPool.length === 0 ? (
-                <p className="text-sm text-[var(--ink2)]">Nothing spare yet. Raise a dinner multiplier or cook a prep batch.</p>
-              ) : (
-                <>
-                  <div className="mb-2 flex items-center gap-2">
-                    <span className="text-xs text-[var(--ink2)]">Sauce</span>
-                    <select value={sauce} onChange={(e) => setSauce(e.target.value)} className="rounded-md border border-[var(--rule)] bg-[var(--paper)] px-2 py-1 text-sm">
-                      <option value="">none</option>
-                      {sauces.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {leftoverPool.map((c) => (
-                      <button key={c.id} onClick={() => doLeftover(c.id)} className="rounded-lg border border-[var(--rule)] px-3 py-2 text-left" style={{ borderLeftColor: c.hue.bg, borderLeftWidth: 4, background: c.hue.soft }}>
-                        <div className="text-sm font-semibold">{c.title}</div>
-                        <div className="font-mono text-[11px]" style={{ color: c.hue.text }}>{c.available} portions free</div>
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
+        {meal === "lunch" && (
+          <section>
+            <h3 className="section-title">{filled ? "Use other leftovers" : "Use leftovers"}</h3>
+            {leftoverPool.length === 0 ? (
+              <p className="mt-1.5 text-sm text-ink2">Nothing spare by {dayName}. Cook a bigger batch of an earlier dinner, or pick something below.</p>
+            ) : (
+              <>
+                <label className="mt-2.5 flex items-center gap-3">
+                  <span className="label">Sauce</span>
+                  <select value={sauce} onChange={(e) => setSauce(e.target.value)} className="field !w-auto">
+                    <option value="">None</option>
+                    {sauces.map((s) => <option key={s} value={s}>{s[0].toUpperCase() + s.slice(1)}</option>)}
+                  </select>
+                </label>
+                <div className="mt-2.5 flex flex-col gap-2">
+                  {leftoverPool.map((c) => (
+                    <button type="button" key={c.id} onClick={() => doLeftover(c.id)} className="relative rounded-xl py-2.5 pl-5 pr-3 text-left" style={{ background: c.hue.soft }}>
+                      <span aria-hidden className="absolute inset-y-1.5 left-1.5 w-1 rounded-full" style={{ background: c.hue.bg }} />
+                      <span className="block font-semibold leading-snug">{c.title}</span>
+                      <span className="text-sm" style={{ color: c.hue.text }}>{c.available} servings free</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
-          <div>
-            <div className={`${EYEBROW} mb-2`}>No cook</div>
-            <div className="flex flex-wrap gap-2">
-              {(meal === "dinner" ? DINNER_OUT : LUNCH_OUT).map((x) => (
-                <button key={x} onClick={() => doOut(x)} className={btn}>{x}</button>
-              ))}
-              {filled && <button onClick={doClear} className={`${btn} text-[var(--clay-bg)]`}>Clear slot</button>}
-            </div>
+        <section>
+          <h3 className="section-title">Not cooking</h3>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {(meal === "dinner" ? DINNER_OUT : LUNCH_OUT).map((x) => (
+              <button type="button" key={x} onClick={() => doOut(x)} className="chip">{x}</button>
+            ))}
           </div>
-
-          <div>
-            <div className={`${EYEBROW} mb-2`}>Custom plan</div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <details className="mt-3">
+            <summary className="link inline-block cursor-pointer list-none text-sm">Something else, with a cost</summary>
+            <div className="mt-3 grid grid-cols-2 gap-2">
               <input
                 value={cName}
                 onChange={(e) => setCName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && doCustom()}
-                placeholder="e.g. Domino's"
-                className="min-w-0 flex-1 rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-3 py-2 text-sm"
+                placeholder="What is it?"
+                aria-label="Name"
+                className="field col-span-2"
               />
-              <div className="flex items-center gap-1 text-sm">
-                <span className="text-[var(--ink2)]">$</span>
-                <input value={cCost} onChange={(e) => setCCost(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="25" className="w-14 rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2 py-2 text-sm" />
-              </div>
-              <div className="flex items-center gap-1 text-sm">
-                <input value={cServ} onChange={(e) => setCServ(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" className="w-12 rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-2 py-2 text-sm" />
-                <span className="text-[var(--ink2)]">servings</span>
-              </div>
-              <button onClick={doCustom} disabled={!cName.trim()} className="shrink-0 rounded-lg bg-[var(--ink)] px-3 py-2 text-sm font-medium text-[var(--paper)] hover:opacity-90 disabled:opacity-50">Add</button>
+              <label className="flex items-center gap-2 text-sm text-ink2">
+                Cost $
+                <input value={cCost} onChange={(e) => setCCost(e.target.value.replace(/[^0-9.]/g, ""))} inputMode="decimal" placeholder="25" className="field" />
+              </label>
+              <label className="flex items-center gap-2 text-sm text-ink2">
+                Servings
+                <input value={cServ} onChange={(e) => setCServ(e.target.value.replace(/[^0-9]/g, ""))} inputMode="numeric" className="field" />
+              </label>
+              <button type="button" onClick={doCustom} disabled={!cName.trim()} className="btn btn-primary col-span-2">Add it</button>
             </div>
-            <p className="mt-1 font-mono text-[10px] text-[var(--ink2)]">Extra servings beyond {meal === "dinner" ? "dinner (4)" : "this lunch (2)"} become leftovers you can put on a lunch.</p>
-          </div>
+            <p className="mt-2 text-xs text-ink2">{extras}</p>
+          </details>
+        </section>
 
-          <div>
-            <div className={`${EYEBROW} mb-2`}>Cook a recipe</div>
-            <div className="mb-3">
-              <RecipeFilterBar filters={filters} onChange={setFilters} resultCount={list.length} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              {list.map((r) => (
-                <button key={r.id} onClick={() => doCook(r.id)} className="rounded-lg border border-[var(--rule)] px-3 py-2 text-left text-sm hover:border-[var(--ink2)]">
-                  {r.title}
-                  {r.meal_types.length === 0 && <span className="ml-1 text-xs text-[var(--ink2)]">(needs a label)</span>}
-                  {r.isComponent && <span className="ml-1 text-xs text-[var(--ink2)]">· component</span>}
-                </button>
-              ))}
-            </div>
+        <section>
+          <h3 className="section-title">{filled ? "Cook something different" : "Cook a recipe"}</h3>
+          <div className="mt-2.5">
+            <RecipeFilterBar filters={filters} onChange={setFilters} />
           </div>
-        </div>
+          <ul className="mt-2 divide-y divide-rule2">
+            {list.map((r) => {
+              const meta = [
+                r.total_min != null ? minutes(r.total_min) : null,
+                r.reheats_well ? "reheats well" : null,
+                r.isComponent ? "prep batch" : null,
+                r.meal_types.length === 0 ? "needs a label" : null,
+              ].filter(Boolean).join(", ");
+              return (
+                <li key={r.id}>
+                  <button type="button" onClick={() => doCook(r.id)} className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-go">
+                    <span className="min-w-0">
+                      <span className="block font-medium leading-snug">{r.title}</span>
+                      {meta && <span className="text-sm text-ink2">{meta}</span>}
+                    </span>
+                    <Icon name="plus" className="text-ink2" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {list.length === 0 && <p className="mt-3 text-sm text-ink2">No recipes match. Try clearing a filter.</p>}
+          {list.length === 60 && <p className="mt-3 text-sm text-ink2">Showing the first 60. Search to narrow it down.</p>}
+        </section>
       </div>
-    </div>
+    </Sheet>
   );
 }

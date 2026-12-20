@@ -9,6 +9,7 @@ import {
   type GroceryLine,
 } from "@/lib/grocery";
 import { money } from "@/lib/cost";
+import { Icon } from "@/components/Icon";
 import { setGroceryCheck, setIngredientPrice } from "@/app/week/[start]/grocery/actions";
 
 type Event = {
@@ -94,85 +95,77 @@ export function GroceryList({
     }
   };
 
-  const Row = ({ l }: { l: GroceryLine }) => (
-    <li className="break-inside-avoid">
-      <div className="flex items-center gap-2 py-1.5 text-sm">
-        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
-          <input
-            type="checkbox"
-            checked={!!checks[l.key]}
-            onChange={() => toggleCheck(l.key)}
-            className="h-4 w-4 shrink-0"
-          />
-          <span className={checks[l.key] ? "text-neutral-400 line-through" : ""}>{lineText(l)}</span>
-        </label>
-        <PriceCell line={l} current={lineCost(l)} onCommit={commitPrice} />
-      </div>
+  const inCart = allLines.filter((l) => checks[l.key]).length;
+
+  const row = (l: GroceryLine) => (
+    <li key={l.key} className="flex items-center gap-3 py-1">
+      <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3.5">
+        <input type="checkbox" checked={!!checks[l.key]} onChange={() => toggleCheck(l.key)} className="h-5 w-5 shrink-0" />
+        <span className={`min-w-0 leading-snug transition-colors ${checks[l.key] ? "text-ink2 line-through" : ""}`}>{lineText(l)}</span>
+      </label>
+      <PriceCell line={l} current={lineCost(l)} onCommit={commitPrice} />
     </li>
   );
 
   return (
     <div className="mt-4">
-      {/* Which cooks to shop for */}
-      <div className="rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-950">
-        <p className="text-sm font-semibold uppercase tracking-wide text-neutral-500">Shopping for</p>
-        <div className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
-          {events.map((e) => (
-            <label key={e.id} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={selected.has(e.id)}
-                onChange={() => toggleEvent(e.id)}
-                className="h-4 w-4"
-              />
-              <span>
-                {e.title} <span className="text-neutral-400">×{e.multiplier}</span>
-              </span>
-            </label>
-          ))}
+      <div className="card p-5">
+        <div className="flex items-baseline justify-between gap-4">
+          <span className="text-sm text-ink2">
+            <span className="text-lg font-semibold tabular-nums text-ink">{inCart}</span> of {totalLines} in the cart
+          </span>
+          <span className="text-sm text-ink2">
+            About <span className="text-lg font-semibold tabular-nums text-ink">{money(total)}</span>
+          </span>
         </div>
-      </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-rule2">
+          <div className="h-full rounded-full bg-go transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${totalLines ? Math.round((inCart / totalLines) * 100) : 0}%` }} />
+        </div>
+        {unpriced > 0 && (
+          <p className="mt-2.5 text-sm text-ink2">
+            {unpriced} {unpriced === 1 ? "item has" : "items have"} no price yet. Type one in and it&apos;s remembered.
+          </p>
+        )}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-neutral-500">
-          {totalLines} items
-          <span className="mx-1.5 text-neutral-300">·</span>
-          <span className="font-medium text-[var(--ink)]">Est. {money(total)}</span>
-          {unpriced > 0 && <span className="text-neutral-400"> · {unpriced} unpriced</span>}
-        </span>
-        <button
-          onClick={copy}
-          className="rounded-lg border border-neutral-300 px-2.5 py-1 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
-        >
-          {copied ? "Copied!" : "Copy as text"}
-        </button>
-      </div>
-
-      {/* Aisles — flow into columns on wider screens so more fits without scrolling. */}
-      <div className="mt-4 gap-x-10 [&>div]:pt-1 sm:columns-2 lg:columns-3">
-        {built.groups.map((g) => (
-          <div key={g.aisle} className="mb-4 break-inside-avoid-column">
-            <h3 className="break-after-avoid text-xs font-semibold uppercase tracking-wide text-neutral-400">{g.aisle}</h3>
-            <ul className="mt-1.5 flex flex-col">
-              {g.lines.map((l) => (
-                <Row key={l.key} l={l} />
-              ))}
-            </ul>
+        <details className="mt-4 border-t border-rule2 pt-3">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium">
+            Shopping for {selected.size} of {events.length} meals
+            <Icon name="down" size={18} className="text-ink2" />
+          </summary>
+          <div className="mt-1.5 grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+            {events.map((e) => (
+              <label key={e.id} className="flex min-h-11 cursor-pointer items-center gap-3 text-[0.9375rem]">
+                <input type="checkbox" checked={selected.has(e.id)} onChange={() => toggleEvent(e.id)} className="h-5 w-5 shrink-0" />
+                <span className="leading-snug">
+                  {e.title}
+                  {e.multiplier > 1 && <span className="text-ink2">, {e.multiplier}× batch</span>}
+                </span>
+              </label>
+            ))}
           </div>
+        </details>
+      </div>
+
+      <button type="button" onClick={copy} className="btn btn-sm mt-3">{copied ? "Copied" : "Copy list as text"}</button>
+
+      {/* Aisles flow into columns on wider screens so more fits without scrolling. */}
+      <div className="mt-6 gap-x-10 sm:columns-2 lg:columns-3">
+        {built.groups.map((g) => (
+          <section key={g.aisle} className="mb-7 break-inside-avoid-column">
+            <h2 className="section-title">{g.aisle}</h2>
+            <ul className="mt-1 divide-y divide-rule2">{g.lines.map(row)}</ul>
+          </section>
         ))}
       </div>
 
       {/* Pantry staples, collapsed */}
       {built.staples.length > 0 && (
-        <details className="mt-5 rounded-lg border border-neutral-200 dark:border-neutral-800">
-          <summary className="cursor-pointer list-none px-3 py-2 text-sm font-medium">
-            Pantry staples ({built.staples.length}) — probably have
+        <details className="card px-5">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 font-medium">
+            Pantry staples you probably have ({built.staples.length})
+            <Icon name="down" size={18} className="text-ink2" />
           </summary>
-          <ul className="flex flex-col border-t border-neutral-200 px-3 py-1.5 dark:border-neutral-800">
-            {built.staples.map((l) => (
-              <Row key={l.key} l={l} />
-            ))}
-          </ul>
+          <ul className="divide-y divide-rule2 border-t border-rule2 py-1">{built.staples.map(row)}</ul>
         </details>
       )}
     </div>
@@ -194,12 +187,12 @@ function PriceCell({
   const [focused, setFocused] = useState(false);
 
   if (line.qty == null || line.qty === 0) {
-    return <span className="w-16 shrink-0" aria-hidden />;
+    return <span className="w-[4.5rem] shrink-0" aria-hidden />;
   }
 
   return (
-    <span className="flex w-16 shrink-0 items-center justify-end">
-      <span className="text-xs text-neutral-400">$</span>
+    <span className="flex w-[4.5rem] shrink-0 items-center justify-end">
+      <span className="text-sm text-ink2">$</span>
       <input
         value={focused ? v : shown}
         onFocus={() => {
@@ -213,9 +206,9 @@ function PriceCell({
         }}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         inputMode="decimal"
-        placeholder="—"
+        placeholder="0.00"
         aria-label={`Cost of ${lineText(line)}`}
-        className="w-12 border-b border-dashed border-neutral-300 bg-transparent text-right text-xs tabular-nums focus:border-neutral-500 focus:outline-none dark:border-neutral-700"
+        className="w-14 rounded-md bg-transparent py-1 text-right text-base tabular-nums placeholder:text-ink2/50 hover:bg-rule2 focus:bg-rule2 sm:text-sm"
       />
     </span>
   );

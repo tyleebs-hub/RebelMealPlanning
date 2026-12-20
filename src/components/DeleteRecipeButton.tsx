@@ -14,7 +14,7 @@ export function DeleteRecipeButton({ recipeId, title }: { recipeId: string; titl
       type="button"
       onClick={onClick}
       disabled={pending}
-      className="text-sm text-[var(--clay-bg)] transition-colors hover:underline disabled:opacity-50"
+      className="btn btn-sm btn-quiet !text-clay"
     >
       {pending ? "Deleting…" : "Delete recipe"}
     </button>

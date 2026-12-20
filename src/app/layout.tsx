@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
-import { Bricolage_Grotesque, Instrument_Sans, DM_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import "./globals.css";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { AppHeader } from "@/components/AppHeader";
 
 const display = Bricolage_Grotesque({
-  weight: ["800"],
+  weight: ["700"],
   subsets: ["latin"],
   variable: "--font-bricolage",
 });
@@ -13,15 +13,17 @@ const sans = Instrument_Sans({
   subsets: ["latin"],
   variable: "--font-instrument",
 });
-const mono = DM_Mono({
-  weight: ["400", "500"],
-  subsets: ["latin"],
-  variable: "--font-dm-mono",
-});
 
 export const metadata: Metadata = {
   title: "Leber Family Meals",
   description: "The Leber household meal planner.",
+};
+
+// `cover` lets the phone tab bar sit in the home-indicator area.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 // Set the theme class before paint to avoid a flash. Default is light; only an
@@ -30,14 +32,11 @@ const noFlash = `try{if(localStorage.getItem('theme')==='dark'){document.documen
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${display.variable} ${sans.variable} ${mono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">
+    <html lang="en" suppressHydrationWarning className={`${display.variable} ${sans.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col">
         <script dangerouslySetInnerHTML={{ __html: noFlash }} />
+        <AppHeader />
         {children}
-        <ThemeToggle />
       </body>
     </html>
   );

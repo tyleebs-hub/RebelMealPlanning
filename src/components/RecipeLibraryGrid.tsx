@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Recipe } from "@/lib/types";
-import { MealTypeChips, RecipeBadges, TimeLine } from "@/components/recipe-meta";
+import { TileMeta } from "@/components/recipe-meta";
 import { publicImageUrl } from "@/lib/storage";
 import { DishArt } from "@/components/DishArt";
 import { hueForRecipe } from "@/lib/hues";
@@ -99,11 +99,12 @@ export function RecipeLibraryGrid({ recipes, tz }: { recipes: Recipe[]; tz: stri
       </div>
 
       {shown.length === 0 ? (
-        <p className="rounded-xl border border-[var(--rule)] bg-[var(--card)] p-5 text-sm text-[var(--ink2)]">
-          No recipes match these filters.
-        </p>
+        <div className="card p-6 text-center">
+          <p className="font-medium">No recipes match</p>
+          <p className="mt-1 text-sm text-ink2">Try a different word or clear a filter.</p>
+        </div>
       ) : (
-        <ul className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))]">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
           {visible.map((r) => (
             <li key={r.id} className="relative">
               <div className="absolute right-2 top-2 z-10">
@@ -112,19 +113,13 @@ export function RecipeLibraryGrid({ recipes, tz }: { recipes: Recipe[]; tz: stri
               <Link
                 href={`/recipes/${r.id}`}
                 onClick={rememberPlace}
-                className="block h-full overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--card)] transition-colors hover:border-[var(--ink2)]"
+                className="card group block h-full overflow-hidden"
               >
                 <DishArt imageUrl={publicImageUrl(r.image_path)} title={r.title} hue={hueForRecipe(r.id)} />
-                <div className="p-4">
-                  <h2 className="font-display text-lg leading-tight">{r.title}</h2>
-                  <div className="mt-2">
-                    <MealTypeChips types={r.meal_types} />
-                  </div>
-                  <div className="mt-2">
-                    <TimeLine recipe={r} />
-                  </div>
-                  <div className="mt-3">
-                    <RecipeBadges recipe={r} />
+                <div className="p-3 sm:p-4">
+                  <h2 className="line-clamp-3 text-[0.9375rem] font-semibold leading-snug group-hover:text-go">{r.title}</h2>
+                  <div className="mt-1">
+                    <TileMeta recipe={r} />
                   </div>
                 </div>
               </Link>
@@ -134,16 +129,10 @@ export function RecipeLibraryGrid({ recipes, tz }: { recipes: Recipe[]; tz: stri
       )}
 
       {shown.length > limit && (
-        <div className="mt-6 flex flex-col items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setLimit((n) => n + PAGE_SIZE)}
-            className="rounded-lg border border-[var(--rule)] bg-[var(--card)] px-4 py-2 text-sm font-medium hover:border-[var(--ink2)]"
-          >
-            Show more
-          </button>
-          <span className="font-mono text-[11px] text-[var(--ink2)]">
-            Showing {visible.length} of {shown.length}
+        <div className="mt-8 flex flex-col items-center gap-2">
+          <button type="button" onClick={() => setLimit((n) => n + PAGE_SIZE)} className="btn">Show more</button>
+          <span className="text-sm text-ink2">
+            {visible.length} of {shown.length.toLocaleString("en-US")}
           </span>
         </div>
       )}

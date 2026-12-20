@@ -9,7 +9,6 @@ import { publicImageUrl } from "@/lib/storage";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { DishArt } from "@/components/DishArt";
 import { hueForRecipe } from "@/lib/hues";
-import { AppHeader } from "@/components/AppHeader";
 import { QuickAddButton } from "@/components/week/QuickAdd";
 import { DeleteRecipeButton } from "@/components/DeleteRecipeButton";
 import { recipeCost, money } from "@/lib/cost";
@@ -17,14 +16,12 @@ import { loadPrices } from "@/lib/cost-data";
 import { ScaledIngredients } from "@/components/ScaledIngredients";
 import { currentSession } from "@/lib/session";
 import { StarRating } from "@/components/StarRating";
+import { StepList } from "@/components/StepList";
 import { LibraryBackLink } from "@/components/LibraryBackLink";
 import { loadRatings } from "@/lib/ratings";
 import { dateLabelIso, tzFor } from "@/lib/week";
 
-const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
-
 export const dynamic = "force-dynamic";
-
 
 export default async function RecipeDetailPage({
   params,
@@ -38,9 +35,9 @@ export default async function RecipeDetailPage({
     return (
       <main className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
         <LibraryBackLink />
-        <div className="mt-6 rounded-xl border border-amber-400/60 bg-amber-50 p-5 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="mt-6 card p-5 text-sm">
           Supabase not connected yet. See{" "}
-          <code className="font-mono">.env.local.example</code>.
+          <code className="tabular-nums">.env.local.example</code>.
         </div>
       </main>
     );
@@ -76,10 +73,14 @@ export default async function RecipeDetailPage({
   const jsonLd = recipeJsonLd(r, ings, stps);
   const imageUrl = publicImageUrl(r.image_path);
 
+  const facts = [
+    `Makes ${r.base_servings}`,
+    rc.cost > 0 ? `about ${money(rc.cost / r.base_servings)} a serving${rc.unpriced > 0 ? ` (${rc.unpriced} unpriced)` : ""}` : null,
+    r.last_made_at ? `last made ${dateLabelIso(r.last_made_at)}` : null,
+  ].filter(Boolean).join(", ");
+
   return (
-    <>
-      <AppHeader active="recipes" />
-      <main className="mx-auto max-w-2xl px-4 py-8 sm:py-12">
+    <main className="mx-auto w-full max-w-2xl px-4 py-5 sm:py-8">
       {/* schema.org/Recipe for Safari > Share to Paprika. See CLAUDE.md. */}
       <script
         type="application/ld+json"
@@ -87,29 +88,31 @@ export default async function RecipeDetailPage({
       />
       <LibraryBackLink />
 
-      <div className="mt-4 overflow-hidden rounded-xl border border-[var(--rule)]">
+      <div className="card mt-3 overflow-hidden">
         <DishArt imageUrl={imageUrl} title={r.title} hue={hueForRecipe(r.id)} tall />
-      </div>
-      <div className="mt-2">
-        <PhotoUpload recipeId={r.id} hasPhoto={!!imageUrl} />
       </div>
 
       <header className="mt-5">
-        <div className="flex items-start justify-between gap-3">
-          <h1 className="font-display text-2xl tracking-tight sm:text-3xl">{r.title}</h1>
-          <div className="flex shrink-0 items-center gap-2">
-            <Link href={`/recipes/${r.id}/edit`} className="rounded-lg border border-[var(--rule)] bg-[var(--card)] px-3 py-2 text-sm font-medium hover:border-[var(--ink2)]">
-              Edit
-            </Link>
-            <QuickAddButton recipeId={r.id} recipeTitle={r.title} tz={tzFor(household)} variant="full" />
-          </div>
-        </div>
-        <div className="mt-3 flex flex-col gap-2">
-          <MealTypeChips types={r.meal_types} />
+        <h1 className="page-title">{r.title}</h1>
+        <div className="mt-2">
           <TimeLine recipe={r} />
-          {r.last_made_at && (
-            <p className="text-sm text-[var(--ink2)]">Last made {dateLabelIso(r.last_made_at)}</p>
+          <p className="text-sm text-ink2">{facts}</p>
+          {r.source_name && (
+            <p className="text-sm text-ink2">
+              From{" "}
+              {r.source_url ? (
+                <a href={r.source_url} target="_blank" rel="noopener noreferrer" className="link">{r.source_name}</a>
+              ) : (
+                r.source_name
+              )}
+            </p>
           )}
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <QuickAddButton recipeId={r.id} recipeTitle={r.title} tz={tzFor(household)} variant="full" />
+          <Link href={`/recipes/${r.id}/edit`} className="btn">Edit</Link>
+        </div>
+        <div className="mt-5 flex flex-col gap-3">
           <StarRating
             recipeId={r.id}
             mine={myStars}
@@ -117,70 +120,40 @@ export default async function RecipeDetailPage({
             prompt="Rate it"
           />
           <div className="flex flex-wrap items-center gap-1.5">
-            {r.is_component && (
-              <span className="inline-flex items-center rounded-full border border-violet-400/60 bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
-                Component
-              </span>
-            )}
-            <RecipeFlagToggles
-              recipeId={r.id}
-              initial={{ reheats_well: r.reheats_well, kids_like: r.kids_like, scales_cheaply: r.scales_cheaply }}
-            />
+            <MealTypeChips types={r.meal_types} />
+            {r.is_component && <span className="tag">Prep batch</span>}
           </div>
+          <RecipeFlagToggles
+            recipeId={r.id}
+            initial={{ reheats_well: r.reheats_well, kids_like: r.kids_like, scales_cheaply: r.scales_cheaply }}
+          />
         </div>
-        <p className="mt-3 font-mono text-xs text-[var(--ink2)]">
-          Makes {r.base_servings} servings
-          {rc.cost > 0 && (
-            <>
-              {" · "}
-              <span className="text-[var(--ink)]">≈ {money(rc.cost)}</span>
-              {" ("}
-              {money(rc.cost / r.base_servings)}/serving
-              {rc.unpriced > 0 ? `, ${rc.unpriced} unpriced` : ""})
-            </>
-          )}
-          {r.source_name ? ` · ${r.source_name}` : ""}
-        </p>
       </header>
 
-      {r.notes && (
-        <p className="mt-5 rounded-lg bg-[var(--card)] p-4 text-sm text-[var(--ink2)]">{r.notes}</p>
-      )}
+      {r.notes && <p className="mt-6 rounded-2xl bg-rule2 px-4 py-3 text-[0.9375rem] leading-relaxed">{r.notes}</p>}
 
       <section className="mt-8">
-        <h2 className={EYEBROW}>Ingredients</h2>
+        <h2 className="section-title">Ingredients</h2>
         {ings.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--ink2)]">No ingredients listed.</p>
+          <p className="mt-2 text-ink2">No ingredients listed.</p>
         ) : (
           <ScaledIngredients ingredients={ings} baseServings={r.base_servings} />
         )}
       </section>
 
-      <section className="mt-8">
-        <h2 className={EYEBROW}>Steps</h2>
+      <section className="mt-9">
+        <h2 className="section-title">Steps</h2>
         {stps.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--ink2)]">No steps listed.</p>
+          <p className="mt-2 text-ink2">No steps listed.</p>
         ) : (
-          <ol className="mt-3 space-y-3">
-            {stps.map((s, i) => (
-              <li key={s.id} className="flex gap-3 text-sm leading-relaxed">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--ink)] font-mono text-xs text-[var(--paper)]">
-                  {i + 1}
-                </span>
-                <span className="pt-0.5">{s.body}</span>
-              </li>
-            ))}
-          </ol>
+          <StepList steps={stps.map((s) => s.body ?? "")} />
         )}
       </section>
 
-      <div className="mt-10 flex items-center justify-between border-t border-[var(--rule2)] pt-4">
-        <Link href={`/recipes/${r.id}/edit`} className="text-sm text-[var(--ink2)] hover:text-[var(--ink)] hover:underline">
-          Edit this recipe
-        </Link>
+      <div className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
+        <PhotoUpload recipeId={r.id} hasPhoto={!!imageUrl} />
         <DeleteRecipeButton recipeId={r.id} title={r.title} />
       </div>
-      </main>
-    </>
+    </main>
   );
 }

@@ -1,27 +1,16 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Icon } from "@/components/Icon";
 import { setRecipeFlag } from "@/app/recipes/[id]/actions";
 
 type Flags = { reheats_well: boolean; kids_like: boolean; scales_cheaply: boolean };
 type Field = keyof Flags;
 
-const FLAGS: { field: Field; label: string; on: string }[] = [
-  {
-    field: "reheats_well",
-    label: "Reheats well",
-    on: "border-emerald-400/60 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
-  },
-  {
-    field: "kids_like",
-    label: "Kids like",
-    on: "border-sky-400/60 bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
-  },
-  {
-    field: "scales_cheaply",
-    label: "Scales cheaply",
-    on: "border-neutral-300 bg-neutral-100 text-neutral-700 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300",
-  },
+const FLAGS: { field: Field; label: string }[] = [
+  { field: "reheats_well", label: "Reheats well" },
+  { field: "kids_like", label: "Kid-friendly" },
+  { field: "scales_cheaply", label: "Easy to double" },
 ];
 
 export function RecipeFlagToggles({ recipeId, initial }: { recipeId: string; initial: Flags }) {
@@ -44,13 +33,9 @@ export function RecipeFlagToggles({ recipeId, initial }: { recipeId: string; ini
             type="button"
             onClick={() => toggle(f.field)}
             aria-pressed={active}
-            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors ${
-              active
-                ? f.on
-                : "border-dashed border-[var(--rule)] bg-transparent text-[var(--ink2)] hover:border-[var(--ink2)] hover:text-[var(--ink)]"
-            }`}
+            className={`chip gap-1 ${active ? "!border-transparent !bg-go-soft !text-[var(--teal-text)]" : ""}`}
           >
-            <span aria-hidden>{active ? "✓" : "+"}</span>
+            {active && <Icon name="check" size={15} />}
             {f.label}
           </button>
         );

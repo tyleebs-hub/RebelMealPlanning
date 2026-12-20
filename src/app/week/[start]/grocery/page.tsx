@@ -6,7 +6,7 @@ import { addDaysIso, formatWeekRange, isWeekStart, weekStartOfToday, tzFor } fro
 import type { GroceryIngredient } from "@/lib/grocery";
 import { loadPrices } from "@/lib/cost-data";
 import { GroceryList } from "@/components/week/GroceryList";
-import { AppHeader } from "@/components/AppHeader";
+import { Icon } from "@/components/Icon";
 import { currentHousehold } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -55,43 +55,34 @@ export default async function GroceryPage({ params }: { params: Promise<{ start:
   }));
 
   return (
-    <>
-      <AppHeader active="grocery" />
-      <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:py-10">
-        <Link href={`/week/${start}`} className="inline-flex items-center gap-1 text-sm text-[var(--ink2)] transition-colors hover:text-[var(--ink)]">
-          ← Back to the week plan
-        </Link>
-        <header className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="font-display text-xl tracking-tight sm:text-2xl">Groceries</h1>
-          <div className="flex items-center gap-1.5 rounded-lg border border-[var(--rule)] bg-[var(--card)] p-1">
-            <Link href={`/week/${addDaysIso(start, -7)}/grocery`} className="flex items-center gap-1 rounded-md px-2 py-1 text-sm text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--ink)]" aria-label="Previous week">
-              <span aria-hidden>‹</span><span className="hidden sm:inline">Prev</span>
-            </Link>
-            <span className="px-1 font-mono text-xs text-[var(--ink)]">{formatWeekRange(start)}</span>
-            <Link href={`/week/${addDaysIso(start, 7)}/grocery`} className="flex items-center gap-1 rounded-md px-2 py-1 text-sm text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--ink)]" aria-label="Next week">
-              <span className="hidden sm:inline">Next</span><span aria-hidden>›</span>
-            </Link>
-          </div>
-        </header>
+    <main className="mx-auto w-full max-w-5xl px-4 py-5 sm:py-8">
+      <header className="flex items-center justify-between gap-2">
+        <div>
+          <p className="label">{formatWeekRange(start)}</p>
+          <h1 className="page-title mt-0.5">Groceries</h1>
+        </div>
+        <div className="flex items-center">
+          <Link href={`/week/${addDaysIso(start, -7)}/grocery`} className="icon-btn" aria-label="Previous week"><Icon name="left" /></Link>
+          <Link href={`/week/${addDaysIso(start, 7)}/grocery`} className="icon-btn -mr-2" aria-label="Next week"><Icon name="right" /></Link>
+        </div>
+      </header>
 
-        {events.length === 0 ? (
-          <p className="mt-6 text-sm text-[var(--ink2)]">
-            No cooks planned for this week yet. Add some on the{" "}
-            <Link href={`/week/${start}`} className="underline">
-              week view
-            </Link>
-            .
-          </p>
-        ) : (
-          <GroceryList
-            start={start}
-            events={events}
-            ingredientsByRecipe={ingredientsByRecipe}
-            initialChecks={initialChecks}
-            initialPrices={initialPrices}
-          />
-        )}
-      </main>
-    </>
+      {events.length === 0 ? (
+        <div className="card mt-4 p-6 text-center">
+          <p className="font-medium">Nothing to shop for yet</p>
+          <p className="mt-1 text-sm text-ink2">Plan some meals and the list builds itself.</p>
+          <Link href={`/week/${start}`} className="btn btn-primary mt-4">Plan this week</Link>
+        </div>
+      ) : (
+        <GroceryList
+          key={start}
+          start={start}
+          events={events}
+          ingredientsByRecipe={ingredientsByRecipe}
+          initialChecks={initialChecks}
+          initialPrices={initialPrices}
+        />
+      )}
+    </main>
   );
 }

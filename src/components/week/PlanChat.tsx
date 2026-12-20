@@ -6,12 +6,21 @@ import { dayLabel, type Day } from "@/lib/week";
 import { planChat, addChatMeal } from "@/app/week/[start]/ai-actions";
 import type { ChatMessage } from "@/lib/ai/client";
 import type { ChatMeal } from "@/lib/ai/validate";
+import { Icon } from "@/components/Icon";
 import { RecipePreviewSheet } from "@/components/RecipePreviewSheet";
 
-const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
 const EXAMPLE = "Petite sirloin & Birds Eye veggies are on sale. Turn that into a couple dinners/lunches?";
 
 type DisplayMsg = { role: "user" | "assistant"; content: string; suggestions?: ChatMeal[] };
+
+// The model sometimes answers with **bold** and "- " lists; show those as such
+// instead of raw asterisks.
+function RichText({ text }: { text: string }) {
+  return text
+    .replace(/^[-*] /gm, "• ")
+    .split(/\*\*(.+?)\*\*/g)
+    .map((part, i) => (i % 2 ? <strong key={i} className="font-semibold">{part}</strong> : part));
+}
 
 export function PlanChat({ start }: { start: string }) {
   const [open, setOpen] = useState(false);
@@ -40,7 +49,7 @@ export function PlanChat({ start }: { start: string }) {
         ...m,
         res.ok
           ? { role: "assistant", content: res.reply, suggestions: res.suggestions }
-          : { role: "assistant", content: `⚠︎ ${res.error}` },
+          : { role: "assistant", content: res.error },
       ]);
     });
   };
@@ -56,65 +65,57 @@ export function PlanChat({ start }: { start: string }) {
       });
     });
 
-  const where = (s: ChatMeal) => `${dayLabel(s.day as Day)} ${s.meal}${s.multiplier > 1 ? ` ×${s.multiplier}` : ""}`;
+  const where = (s: ChatMeal) => `${dayLabel(s.day as Day)} ${s.meal}${s.multiplier > 1 ? `, ${s.multiplier}× batch` : ""}`;
 
   return (
-    <section className="mt-8 overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--card)]">
-      <button onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left">
-        <span>
-          <span className={EYEBROW}>Meal ideas</span>
-          <span className="mt-0.5 block text-sm text-[var(--ink2)]">Brainstorm with what&apos;s on sale or in the fridge, then preview and add ideas with a tap.</span>
+    <section className="card mt-8 overflow-hidden">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-3.5 px-5 py-4 text-left hover:bg-rule2/50">
+        <Icon name="chat" size={22} className="text-go" />
+        <span className="min-w-0 flex-1">
+          <span className="section-title block">Talk through meal ideas</span>
+          <span className="mt-0.5 block text-sm text-ink2">Say what&apos;s on sale or in the fridge and get ideas for the open days.</span>
         </span>
-        <span aria-hidden className="text-[var(--ink2)]">{open ? "▾" : "▸"}</span>
+        <Icon name="down" size={20} className={`text-ink2 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
-        <div className="border-t border-[var(--rule)]">
-          <div ref={scrollRef} className="max-h-[46vh] overflow-y-auto px-4 py-3">
+        <div className="border-t border-rule2">
+          <div ref={scrollRef} className="max-h-[55vh] overflow-y-auto px-5 py-4">
             {messages.length === 0 ? (
-              <div className="py-4 text-center">
-                <p className="text-sm text-[var(--ink2)]">Ask for dinner or lunch ideas for this week&apos;s open slots.</p>
-                <button onClick={() => send(EXAMPLE)} className="mt-3 rounded-full border border-[var(--rule)] px-3 py-1.5 text-xs text-[var(--ink2)] hover:border-[var(--ink2)] hover:text-[var(--ink)]">
-                  “{EXAMPLE}”
-                </button>
-              </div>
+              <button type="button" onClick={() => send(EXAMPLE)} className="w-full rounded-2xl border border-dashed border-rule px-4 py-3 text-left text-sm text-ink2 hover:border-ink2 hover:text-ink">
+                Try: {EXAMPLE}
+              </button>
             ) : (
-              <ul className="flex flex-col gap-3">
+              <ul className="flex flex-col gap-4">
                 {messages.map((m, mi) => (
-                  <li key={mi} className={m.role === "user" ? "flex flex-col items-end" : "flex flex-col items-start"}>
+                  <li key={mi} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
                     <div
                       className={
                         m.role === "user"
-                          ? "max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--ink)] px-3 py-2 text-sm text-[var(--paper)]"
-                          : "max-w-[90%] whitespace-pre-wrap rounded-2xl rounded-bl-sm border border-[var(--rule)] bg-[var(--paper)] px-3 py-2 text-sm"
+                          ? "max-w-[85%] rounded-2xl rounded-br-md bg-go px-4 py-2.5 text-[0.9375rem] text-paper"
+                          : "max-w-full whitespace-pre-wrap text-[0.9375rem] leading-relaxed"
                       }
                     >
-                      {m.content}
+                      {m.role === "user" ? m.content : <RichText text={m.content} />}
                     </div>
                     {m.suggestions && m.suggestions.length > 0 && (
-                      <ul className="mt-2 flex w-full max-w-[95%] flex-col gap-1.5">
+                      <ul className="mt-2.5 w-full divide-y divide-rule2 rounded-2xl border border-rule2 px-3.5">
                         {m.suggestions.map((s) => {
                           const key = `${mi}:${s.id}`;
                           const state = added[key];
                           return (
-                            <li key={key} className="flex items-stretch overflow-hidden rounded-lg border border-[var(--rule)] bg-[var(--card)]" style={state === "done" ? { borderColor: "var(--go)" } : undefined}>
-                              <button
-                                type="button"
-                                onClick={() => setPreview({ key, meal: s })}
-                                className="min-w-0 flex-1 px-2.5 py-1.5 text-left text-xs hover:bg-[var(--rule2)]"
-                              >
-                                <span className="block truncate font-medium underline decoration-[var(--rule)] underline-offset-2">{s.title}{s.isNew ? " (new)" : ""}</span>
-                                <span className="text-[var(--ink2)]">{where(s)}</span>
+                            <li key={key} className="flex items-center gap-3 py-1">
+                              <button type="button" onClick={() => setPreview({ key, meal: s })} className="min-w-0 flex-1 py-2 text-left hover:text-go">
+                                <span className="block font-semibold leading-snug">{s.title}</span>
+                                <span className="text-sm text-ink2">{where(s)}{s.isNew ? ", new recipe" : ""}</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => add(key, s)}
-                                disabled={!!state && state !== "err"}
-                                className="shrink-0 border-l border-[var(--rule)] px-3 text-xs font-medium hover:bg-[var(--rule2)] disabled:opacity-70"
-                                style={state === "done" ? { color: "var(--go)" } : undefined}
-                              >
-                                {state === "done" ? "✓ Added" : state === "adding" ? "…" : state === "err" ? "Retry" : "Add"}
-                              </button>
+                              {state === "done" ? (
+                                <span className="flex items-center gap-1 text-sm font-medium text-go"><Icon name="check" size={17} /> Added</span>
+                              ) : (
+                                <button type="button" onClick={() => add(key, s)} disabled={state === "adding"} className="btn btn-sm">
+                                  {state === "adding" ? "Adding…" : state === "err" ? "Try again" : "Add"}
+                                </button>
+                              )}
                             </li>
                           );
                         })}
@@ -122,26 +123,21 @@ export function PlanChat({ start }: { start: string }) {
                     )}
                   </li>
                 ))}
-                {pending && (
-                  <li className="flex justify-start">
-                    <div className="rounded-2xl rounded-bl-sm border border-[var(--rule)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink2)]">Thinking…</div>
-                  </li>
-                )}
+                {pending && <li className="text-sm text-ink2" aria-live="polite">Thinking…</li>}
               </ul>
             )}
           </div>
 
-          <div className="flex gap-2 border-t border-[var(--rule)] p-3">
+          <div className="flex gap-2 border-t border-rule2 p-3">
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && send(input)}
-              placeholder="e.g. what can I do with ground turkey?"
-              className="min-w-0 flex-1 rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-3 py-2 text-sm"
+              placeholder="What can I do with ground turkey?"
+              aria-label="Ask for meal ideas"
+              className="field"
             />
-            <button onClick={() => send(input)} disabled={pending || !input.trim()} className="shrink-0 rounded-lg bg-[var(--ink)] px-3 py-2 text-sm font-medium text-[var(--paper)] hover:opacity-90 disabled:opacity-50">
-              Send
-            </button>
+            <button type="button" onClick={() => send(input)} disabled={pending || !input.trim()} className="btn btn-primary">Send</button>
           </div>
         </div>
       )}

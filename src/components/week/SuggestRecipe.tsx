@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { suggestRecipe } from "@/app/week/[start]/actions";
 
-const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
 
 export function SuggestRecipe({ start }: { start: string }) {
   const [open, setOpen] = useState(false);
@@ -20,7 +19,7 @@ export function SuggestRecipe({ start }: { start: string }) {
     startT(async () => {
       const res = await suggestRecipe(start, url, note);
       if (res.ok) {
-        setMsg({ ok: true, text: `Added "${res.title}" — Tyler will see it on the plan.` });
+        setMsg({ ok: true, text: `Added "${res.title}". Tyler will see it on the plan.` });
         setUrl("");
         setNote("");
         router.refresh();
@@ -31,18 +30,18 @@ export function SuggestRecipe({ start }: { start: string }) {
   };
 
   return (
-    <section className="mt-8 rounded-2xl border border-[var(--rule)] bg-[var(--card)] p-4">
+    <section className="card mt-6 p-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className={EYEBROW}>Got an idea?</h2>
-          <p className="mt-0.5 text-sm text-[var(--ink2)]">Paste a recipe link and Tyler will see it.</p>
+          <h2 className="section-title">Got an idea?</h2>
+          <p className="mt-0.5 text-sm text-ink2">Paste a recipe link and Tyler will see it.</p>
         </div>
         {!open && (
           <button
             onClick={() => setOpen(true)}
-            className="shrink-0 rounded-lg bg-[var(--ink)] px-3 py-2 text-sm font-medium text-[var(--paper)] hover:opacity-90"
+            className="btn"
           >
-            Suggest a recipe
+            Suggest one
           </button>
         )}
       </div>
@@ -53,29 +52,31 @@ export function SuggestRecipe({ start }: { start: string }) {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && submit()}
-            placeholder="https://..."
+            placeholder="Recipe link"
+            aria-label="Recipe link"
             inputMode="url"
             autoFocus
-            className="w-full rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-3 py-2 text-sm"
+            className="field"
           />
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && submit()}
             placeholder="Note for Tyler (optional)"
-            className="w-full rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-3 py-2 text-sm"
+            aria-label="Note for Tyler"
+            className="field"
           />
           <div className="flex items-center gap-2">
             <button
               onClick={submit}
               disabled={pending || !url.trim()}
-              className="rounded-lg bg-[var(--go)] px-3 py-2 text-sm font-medium text-[var(--paper)] hover:opacity-90 disabled:opacity-50"
+              className="btn btn-primary"
             >
-              {pending ? "Adding..." : "Send it over"}
+              {pending ? "Sending…" : "Send it over"}
             </button>
             <button
               onClick={() => { setOpen(false); setMsg(null); }}
-              className="rounded-lg border border-[var(--rule)] px-3 py-2 text-sm hover:bg-[var(--rule2)]"
+              className="btn btn-quiet"
             >
               Cancel
             </button>

@@ -66,6 +66,17 @@ export function dayNameOf(iso: string): Day {
   return DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
 
+// Days of the week starting `start` that are over as of `today`. Only the current
+// week has any: future weeks are all ahead, and a past week is left open so it
+// can still be filled in after the fact.
+export function daysGoneBy(start: string, today: string, includeToday = false): Day[] {
+  if (weekStartOf(today) !== start) return [];
+  return DAYS.filter((_, i) => {
+    const date = addDaysIso(start, i);
+    return date < today || (includeToday && date === today);
+  });
+}
+
 export function dateForDay(weekStartIso: string, day: Day): string {
   return addDaysIso(weekStartIso, DAYS.indexOf(day));
 }
@@ -179,3 +190,50 @@ export function earliestLunchIndex(cook: { day: Day | null; kind: "dinner" | "pr
 }
 
 export const dayIndex = (d: Day): number => DAYS.indexOf(d);
+
+// ---- lunch auto-fill --------------------------------------------------------
+export type LunchSource = {
+  id: string;
+  multiplier: number;
+  kind: "dinner" | "prep";
+  day: Day | null;
+  recipe: { base_servings: number; reheats_well: boolean };
+};
+
+// Walk empty lunch slots in day order, giving each the reheatable cook with the
+// most spare servings that's already been made by that day. The one set of rules
+// for both the real auto-fill and the lunches shown on a suggested plan.
+export function assignLunches(
+  cooks: LunchSource[],
+  slots: Pick<Slot, "day" | "meal" | "fill_type" | "cook_event_id">[],
+  cfg: HouseholdConfig = DEFAULT_CONFIG,
+): { day: Day; cookId: string }[] {
+  const spare = new Map(
+    cooks.map((c) => [c.id, c.recipe.base_servings * c.multiplier - (c.kind === "dinner" ? cfg.dinnerServings : 0)]),
+  );
+  for (const s of slots) {
+    if (s.fill_type === "leftover" && s.cook_event_id) {
+      spare.set(s.cook_event_id, (spare.get(s.cook_event_id) ?? 0) - cfg.lunchServings);
+    }
+  }
+  const filled = new Set(slots.filter((s) => s.meal === "lunch" && s.fill_type).map((s) => s.day));
+
+  const out: { day: Day; cookId: string }[] = [];
+  DAYS.forEach((day, i) => {
+    if (filled.has(day)) return;
+    let best: string | null = null;
+    let bestSpare = cfg.lunchServings - 1;
+    for (const c of cooks) {
+      if (!c.recipe.reheats_well || earliestLunchIndex(c) > i) continue;
+      const n = spare.get(c.id) ?? 0;
+      if (n > bestSpare) {
+        best = c.id;
+        bestSpare = n;
+      }
+    }
+    if (!best) return;
+    spare.set(best, bestSpare - cfg.lunchServings);
+    out.push({ day, cookId: best });
+  });
+  return out;
+}

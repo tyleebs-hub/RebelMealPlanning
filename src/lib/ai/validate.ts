@@ -1,4 +1,4 @@
-import { DAYS, type Coverage, type Day } from "@/lib/week";
+import { DAYS, assignLunches, type Coverage, type Day, type LunchSource } from "@/lib/week";
 import type { PlanningContext } from "@/lib/ai/context";
 import type { Validated } from "@/lib/ai/client";
 
@@ -9,42 +9,47 @@ export type Proposal = {
   kind: "dinner" | "prep";
   multiplier: number;
   rationale: string;
+  imagePath?: string | null;
 };
-export type WeekPlan = { summary: string; proposals: Proposal[]; coverage: Coverage };
+// A lunch the plan's leftovers would cover once accepted.
+export type PlannedLunch = { day: Day; recipeId: string; title: string };
+export type WeekPlan = { summary: string; proposals: Proposal[]; lunches: PlannedLunch[]; coverage: Coverage };
+
+// Tyler prefers no em dashes in anything the app shows.
+const clean = (s: string) => s.replace(/\s*—\s*/g, ", ").trim();
 
 const isDay = (d: unknown): d is Day => typeof d === "string" && (DAYS as readonly string[]).includes(d);
 const intInRange = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 8;
 
-// Coarse coverage estimate for a set of cooks (existing + proposed). The real
-// autofill runs on accept; this just verifies the plan is roughly sound.
-function estimateCoverage(
-  ctx: PlanningContext,
-  proposals: Proposal[],
-): Coverage {
-  const dinnerDays = new Set<Day>();
-  for (const s of ctx.slots) if (s.meal === "dinner" && s.fill_type) dinnerDays.add(s.day);
-  for (const p of proposals) if (p.kind === "dinner") dinnerDays.add(p.day);
-
-  const { dinnerServings, lunchServings, targetDinners, targetLunches } = ctx.cfg;
-  let reheatableSpare = 0;
+// What the week looks like if these proposals are accepted: the same lunch
+// auto-fill that runs on accept, over the existing cooks plus the proposed ones.
+export function projectPlan(ctx: PlanningContext, proposals: Proposal[]): Pick<WeekPlan, "lunches" | "coverage"> {
+  const { lunchServings, targetDinners, targetLunches } = ctx.cfg;
+  const byId = new Map<string, { recipeId: string; title: string }>();
+  const cooks: LunchSource[] = [];
   for (const c of ctx.cookEvents) {
-    if (!c.recipe.reheats_well) continue;
-    const produced = c.recipe.base_servings * c.multiplier;
-    reheatableSpare += Math.max(0, produced - (c.kind === "dinner" ? dinnerServings : 0));
+    cooks.push(c);
+    byId.set(c.id, { recipeId: c.recipe_id, title: c.recipe.title });
   }
-  for (const p of proposals) {
+  proposals.forEach((p, i) => {
     const r = ctx.libraryById.get(p.recipeId);
-    if (!r || !r.reheats_well) continue;
-    const produced = r.base_servings * p.multiplier;
-    reheatableSpare += Math.max(0, produced - (p.kind === "dinner" ? dinnerServings : 0));
-  }
+    if (!r) return;
+    cooks.push({ id: `proposed-${i}`, multiplier: p.multiplier, kind: p.kind, day: p.day, recipe: r });
+    byId.set(`proposed-${i}`, { recipeId: p.recipeId, title: p.title });
+  });
+  const lunches = assignLunches(cooks, ctx.slots, ctx.cfg).map((l) => ({ day: l.day, ...byId.get(l.cookId)! }));
 
-  const lunchSlots = Math.min(targetLunches, Math.floor(reheatableSpare / lunchServings));
+  const cooked = (meal: string) => ctx.slots.filter((s) => s.meal === meal && (s.fill_type === "cook" || s.fill_type === "leftover"));
+  const dinnerDays = new Set<Day>(cooked("dinner").map((s) => s.day));
+  for (const p of proposals) if (p.kind === "dinner") dinnerDays.add(p.day);
   return {
-    dinnersFilled: Math.min(targetDinners, dinnerDays.size),
-    dinnerTarget: targetDinners,
-    lunchPortions: lunchSlots * lunchServings,
-    lunchTarget: targetLunches * lunchServings,
+    lunches,
+    coverage: {
+      dinnersFilled: dinnerDays.size,
+      dinnerTarget: targetDinners,
+      lunchPortions: (cooked("lunch").length + lunches.length) * lunchServings,
+      lunchTarget: targetLunches * lunchServings,
+    },
   };
 }
 
@@ -68,10 +73,10 @@ export function validateWeekPlan(input: unknown, ctx: PlanningContext): Validate
       day: c.day,
       kind: c.kind,
       multiplier: c.multiplier as number,
-      rationale: typeof c.rationale === "string" ? c.rationale : "",
+      rationale: typeof c.rationale === "string" ? clean(c.rationale) : "",
     });
   }
-  return { ok: true, value: { summary: obj.summary, proposals, coverage: estimateCoverage(ctx, proposals) } };
+  return { ok: true, value: { summary: clean(obj.summary), proposals, ...projectPlan(ctx, proposals) } };
 }
 
 export type ChatMeal = {
@@ -138,8 +143,8 @@ export function validateSwaps(input: unknown, ctx: PlanningContext): Validated<S
       recipeId: r.id,
       title: r.title,
       multiplier: o.multiplier as number,
-      rationale: typeof o.rationale === "string" ? o.rationale : "",
+      rationale: typeof o.rationale === "string" ? clean(o.rationale) : "",
     });
   }
-  return { ok: true, value: { options, coverageNote: typeof obj.coverage_note === "string" ? obj.coverage_note : undefined } };
+  return { ok: true, value: { options, coverageNote: typeof obj.coverage_note === "string" ? clean(obj.coverage_note) : undefined } };
 }

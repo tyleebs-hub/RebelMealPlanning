@@ -101,17 +101,23 @@ Never use pure black (`#000`) or pure white (`#fff`) for surfaces or text.
 
 ## Type
 
-Three faces, each with one job. Load via `next/font/google`.
+Two faces, loaded via `next/font/google`.
 
-- **Bricolage Grotesque** (800): page titles, day names, recipe titles in headers. Nothing
-  else. Tight tracking, around `-0.025em`.
-- **Instrument Sans** (400/500/600): all body text, buttons, labels.
-- **DM Mono** (400/500): every number. Portion counts, multipliers, quantities, times,
-  dates. Numbers in mono is what makes the coverage math read like a ledger instead of
-  like prose.
+- **Bricolage Grotesque** (700): page titles, section titles, day names. Nothing else.
+- **Instrument Sans** (400/500/600): everything else. Numbers use `tabular-nums`.
 
-Eyebrow labels (`DINNER`, `COOKS THIS WEEK`) are DM Mono, 10px, uppercase, `0.14em`
-letter-spacing, in `--ink2`. Small and quiet, not bold grey shouting.
+Labels are sentence case in `--ink2`. No all-caps eyebrows, no monospace.
+
+## Shared pieces
+
+Use these before inventing a new one. Classes live in `src/app/globals.css`.
+
+- `.btn` (`-primary`, `-quiet`, `-sm`), `.icon-btn`, `.field`, `.chip`, `.tag`, `.card`,
+  `.label`, `.page-title`, `.section-title`, `.link`, `.skeleton`
+- `Icon` for every icon. No emoji or typed characters standing in for icons.
+- `Sheet` for every dialog. `DishArt` / `DishThumb` for every photo. `StepList` for steps.
+- `AppHeader` lives in the root layout: a tab bar along the bottom on phones, links in the
+  header on wider screens.
 
 ---
 

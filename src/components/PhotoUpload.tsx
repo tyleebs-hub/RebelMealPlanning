@@ -52,7 +52,7 @@ export function PhotoUpload({ recipeId, hasPhoto }: { recipeId: string; hasPhoto
       />
       <label
         htmlFor={`photo-${recipeId}`}
-        className="cursor-pointer rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800"
+        className="btn btn-sm"
       >
         {pending ? "Uploading…" : hasPhoto ? "Replace photo" : "Add photo"}
       </label>
@@ -60,12 +60,12 @@ export function PhotoUpload({ recipeId, hasPhoto }: { recipeId: string; hasPhoto
         <button
           type="button"
           onClick={() => startTransition(() => removeRecipePhoto(recipeId))}
-          className="text-sm text-neutral-400 hover:text-red-600"
+          className="btn btn-sm btn-quiet"
         >
           Remove
         </button>
       )}
-      {error && <span className="text-sm text-red-600">{error}</span>}
+      {error && <span className="text-sm text-clay">{error}</span>}
     </div>
   );
 }

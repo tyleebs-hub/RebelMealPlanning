@@ -24,10 +24,10 @@ export function hueForRecipe(id: string): Hue {
   return hueForIndex(h);
 }
 
-// Stable ordering for hue assignment: by day (mon..sun), then dinner before
+// Stable ordering for hue assignment: by day (sun..sat), then dinner before
 // prep, then id — so the same week always colors the same way.
 const DAY_ORDER: Record<string, number> = {
-  mon: 0, tue: 1, wed: 2, thu: 3, fri: 4, sat: 5, sun: 6,
+  sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6,
 };
 
 export function hueMapForEvents(

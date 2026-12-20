@@ -1,35 +1,20 @@
 "use client";
 
+import { Icon } from "@/components/Icon";
 import {
+  EMPTY_FILTERS,
   MEAL_TYPES,
   TIME_OPTIONS,
   filtersActive,
   type RecipeFilters,
 } from "@/lib/recipe-filter";
 
-// Shared filter controls for the recipe library and the slot picker.
+// Shared filter controls for the recipe library and the slot picker. The chips
+// are one swipeable row on phones so they never push the results down.
 
-function Chip({
-  on,
-  onClick,
-  children,
-}: {
-  on: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={on}
-      className="rounded-full border px-3 py-1 text-xs font-medium capitalize transition-colors"
-      style={
-        on
-          ? { background: "var(--ink)", borderColor: "var(--ink)", color: "var(--paper)" }
-          : { background: "var(--card)", borderColor: "var(--rule)", color: "var(--ink2)" }
-      }
-    >
+    <button type="button" onClick={onClick} aria-pressed={on} className="chip">
       {children}
     </button>
   );
@@ -38,12 +23,10 @@ function Chip({
 export function RecipeFilterBar({
   filters,
   onChange,
-  showSearch = true,
   resultCount,
 }: {
   filters: RecipeFilters;
   onChange: (f: RecipeFilters) => void;
-  showSearch?: boolean;
   resultCount?: number;
 }) {
   const set = (patch: Partial<RecipeFilters>) => onChange({ ...filters, ...patch });
@@ -55,28 +38,26 @@ export function RecipeFilterBar({
         : [...filters.meals, m],
     });
 
-  const active = filtersActive(filters);
-
   return (
-    <div className="flex flex-col gap-2.5">
-      {showSearch && (
+    <div className="flex flex-col gap-3">
+      <div className="relative">
+        <Icon name="search" size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink2" />
         <input
+          type="search"
           value={filters.q}
           onChange={(e) => set({ q: e.target.value })}
           placeholder="Search recipes"
-          className="w-full rounded-lg border border-[var(--rule)] bg-[var(--paper)] px-3 py-2 text-sm"
+          aria-label="Search recipes"
+          className="field !pl-10"
         />
-      )}
-
-      <div className="flex flex-wrap items-center gap-1.5">
-        {MEAL_TYPES.map((m) => (
-          <Chip key={m} on={filters.meals.includes(m)} onClick={() => toggleMeal(m)}>
-            {m}
-          </Chip>
-        ))}
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5 py-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
+        {MEAL_TYPES.map((m) => (
+          <Chip key={m} on={filters.meals.includes(m)} onClick={() => toggleMeal(m)}>
+            {m[0].toUpperCase() + m.slice(1)}
+          </Chip>
+        ))}
         {TIME_OPTIONS.map((t) => (
           <Chip
             key={t.value}
@@ -86,30 +67,20 @@ export function RecipeFilterBar({
             {t.label}
           </Chip>
         ))}
-        <span className="mx-0.5 h-4 w-px bg-[var(--rule)]" aria-hidden />
-        <Chip on={filters.kids} onClick={() => set({ kids: !filters.kids })}>
-          Kid-friendly
-        </Chip>
-        <Chip on={filters.reheats} onClick={() => set({ reheats: !filters.reheats })}>
-          Reheats well
-        </Chip>
-        {active && (
-          <button
-            type="button"
-            onClick={() =>
-              onChange({ q: "", meals: [], maxTime: null, kids: false, reheats: false })
-            }
-            className="ml-1 text-xs text-[var(--ink2)] underline underline-offset-2 hover:text-[var(--ink)]"
-          >
-            Clear
-          </button>
-        )}
-        {typeof resultCount === "number" && (
-          <span className="ml-auto font-mono text-[11px] text-[var(--ink2)]">
-            {resultCount} {resultCount === 1 ? "match" : "matches"}
-          </span>
-        )}
+        <Chip on={filters.kids} onClick={() => set({ kids: !filters.kids })}>Kid-friendly</Chip>
+        <Chip on={filters.reheats} onClick={() => set({ reheats: !filters.reheats })}>Reheats well</Chip>
       </div>
+
+      {(typeof resultCount === "number" || filtersActive(filters)) && (
+        <div className="flex items-baseline gap-3 text-sm text-ink2">
+          {typeof resultCount === "number" && (
+            <span>{resultCount.toLocaleString("en-US")} {resultCount === 1 ? "recipe" : "recipes"}</span>
+          )}
+          {filtersActive(filters) && (
+            <button type="button" onClick={() => onChange(EMPTY_FILTERS)} className="link">Clear filters</button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

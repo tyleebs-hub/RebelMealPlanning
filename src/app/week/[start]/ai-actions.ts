@@ -6,19 +6,18 @@ import { weekIdForStart } from "@/lib/week-data";
 import { requireHousehold } from "@/lib/session";
 import { isAiConfigured, structuredOutput, chatComplete, type ChatMessage } from "@/lib/ai/client";
 import { gatherPlanningContext } from "@/lib/ai/context";
+import { draftWeek } from "@/lib/ai/generate";
+import { loadDraft, removeFromDraft, saveDraft } from "@/lib/week-draft";
 import {
   buildSystem,
   buildChatSystem,
   formatLibrary,
   formatWeekOpenings,
-  formatGenerateUser,
   formatSwapUser,
-  PROPOSE_WEEK_SCHEMA,
   PROPOSE_SWAPS_SCHEMA,
   SUGGEST_MEALS_TOOL,
 } from "@/lib/ai/prompt";
 import {
-  validateWeekPlan,
   validateSwaps,
   parseChatMeals,
   type Proposal,
@@ -42,29 +41,19 @@ export async function generateWeek(
   const household = await requireHousehold();
   if (!isAiConfigured) return { ok: false, error: "AI suggestions aren't configured yet." };
   try {
-    const ctx = await gatherPlanningContext(start, household);
-    // Keep out of the candidate list: meals cooked in the last 2 weeks, recipes
-    // already cooked in THIS week, and anything proposed in earlier drafts this
-    // session (`avoid`). The last one is what makes Regenerate give fresh ideas
-    // rather than the same modal plan every press.
-    const exclude = new Set<string>([
-      ...ctx.recentRecipeIds,
-      ...ctx.cookEvents.map((c) => c.recipe_id),
-      ...avoid,
-    ]);
-    const plan = await structuredOutput({
-      system: buildSystem(ctx),
-      cachedContext: formatLibrary(ctx, exclude),
-      userContent: formatGenerateUser(ctx, avoid.length > 0),
-      schema: PROPOSE_WEEK_SCHEMA,
-      validate: (input) => validateWeekPlan(input, ctx),
-    });
-    // Safety net: never return an excluded recipe.
-    plan.proposals = plan.proposals.filter((p) => !exclude.has(p.recipeId));
+    const plan = await draftWeek(household, start, { avoid });
+    await saveDraft(household, { start, status: "ready", from: "button", plan });
     return { ok: true, plan };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
+}
+
+export async function dismissDraft(start: string): Promise<void> {
+  const household = await requireHousehold();
+  const draft = await loadDraft(household, start);
+  if (draft) await saveDraft(household, { ...draft, status: "done", plan: null });
+  revalidatePath("/", "layout");
 }
 
 export async function acceptProposals(start: string, proposals: Proposal[]): Promise<void> {
@@ -72,9 +61,14 @@ export async function acceptProposals(start: string, proposals: Proposal[]): Pro
   const sb = getSupabaseAdmin();
   const weekId = await weekIdForStart(sb, start, household);
 
+  // Never overwrite a dinner that was filled after this plan was drafted.
+  const { data: filled } = await sb.from("slots").select("day").eq("week_id", weekId).eq("meal", "dinner").not("fill_type", "is", null);
+  const taken = new Set((filled ?? []).map((s) => s.day as string));
+
   for (const p of proposals) {
     if (!p?.recipeId) continue;
     const kind = p.kind === "prep" ? "prep" : "dinner";
+    if (kind === "dinner" && taken.has(p.day)) continue;
     const { data: ce } = await sb
       .from("cook_events")
       .insert({ week_id: weekId, recipe_id: p.recipeId, multiplier: clampMult(p.multiplier), day: p.day, kind })
@@ -88,6 +82,7 @@ export async function acceptProposals(start: string, proposals: Proposal[]): Pro
     }
   }
 
+  await removeFromDraft(household, start, proposals);
   await autoFillLunches(start); // fill lunch slots from the new spare servings
   revalidatePath(`/week/${start}`);
 }

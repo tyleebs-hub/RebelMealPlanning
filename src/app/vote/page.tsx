@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { currentSession } from "@/lib/session";
 import { loadSuggestions, loadWeek, type Vote, type Who } from "@/lib/week-data";
-import { DAYS, addDaysIso, formatWeekRange, isWeekStart, weekStartOfToday, tzFor } from "@/lib/week";
+import { DAYS, addDaysIso, dayLabel, formatWeekRange, isWeekStart, weekStartOfToday, tzFor } from "@/lib/week";
 import { VoteButtons } from "@/components/week/VoteButtons";
 import { SuggestRecipe } from "@/components/week/SuggestRecipe";
 import { SwapSheet } from "@/components/week/SwapSheet";
@@ -11,9 +11,9 @@ import { isAiConfigured } from "@/lib/ai/client";
 import { DishArt } from "@/components/DishArt";
 import { hueForRecipe } from "@/lib/hues";
 import { publicImageUrl } from "@/lib/storage";
-import { AppHeader } from "@/components/AppHeader";
 
-const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
+import { DraftBanner } from "@/components/week/DraftBanner";
+import { Icon } from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -81,113 +81,104 @@ export default async function VotePage({
     .map((s) => ({ id: s.recipe_id, suggestionId: s.id, title: s.recipe.title, note: s.note }));
 
   return (
-    <>
-      <AppHeader active="vote" />
-      <main className="mx-auto max-w-xl px-4 py-6 sm:py-10">
-        <div className="text-center">
-          <h1 className="font-display text-2xl tracking-tight sm:text-3xl">
-            {thisWeek ? "What sounds good?" : "What we ate"}
-          </h1>
-          <p className="mt-1.5 text-sm text-[var(--ink2)]">
-            {thisWeek
-              ? "Tap through this week's ideas — nothing's locked in, and Tyler plans around what you pick."
-              : "A look back at this week's meals."}
-          </p>
+    <main className="mx-auto w-full max-w-xl px-4 py-5 sm:py-8">
+      <header className="flex items-center justify-between gap-2">
+        <div>
+          <p className="label">{formatWeekRange(start)}</p>
+          <h1 className="page-title mt-0.5">{thisWeek ? "What sounds good?" : "What we ate"}</h1>
         </div>
-
-        <div className="mt-4 flex items-center justify-center gap-3">
-          <Link href={`/vote?w=${prev}`} className="rounded-lg px-2 py-1 text-lg text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--ink)]" aria-label="Previous week">←</Link>
-          <span className="font-mono text-sm text-[var(--ink2)]">{formatWeekRange(start)}</span>
-          <Link href={`/vote?w=${next}`} className="rounded-lg px-2 py-1 text-lg text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--ink)]" aria-label="Next week">→</Link>
+        <div className="flex items-center">
+          <Link href={`/vote?w=${prev}`} className="icon-btn" aria-label="Previous week"><Icon name="left" /></Link>
+          <Link href={`/vote?w=${next}`} className="icon-btn -mr-2" aria-label="Next week"><Icon name="right" /></Link>
         </div>
+      </header>
 
-        {plannedRecipes.length > 0 && (
-          <section className="mt-6">
-            <div className="flex items-center justify-between">
-              <h2 className={EYEBROW}>Vote · {WHO_LABEL[me]}</h2>
-              <span className="font-mono text-xs text-[var(--ink2)]">{votedCount}/{plannedRecipes.length}</span>
-            </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[var(--rule2)]">
-              <div className="h-full rounded-full bg-[var(--go)] transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${pct}%` }} />
-            </div>
+      {thisWeek && me === "tyler" && <DraftBanner household={session.household} />}
 
-            <ul className="mt-4 flex flex-col gap-4">
-              {plannedRecipes.map((r) => {
-                const votes = voteByRecipe.get(r.id);
-                return (
-                  <li key={r.id} className="overflow-hidden rounded-2xl border border-[var(--rule)] bg-[var(--card)]">
-                    <DishArt imageUrl={publicImageUrl(r.image_path)} title={r.title} hue={hueForRecipe(r.id)} tall />
-                    <div className="p-4">
-                      <h3 className="font-display text-xl leading-tight">{r.title}</h3>
-                      {votes?.theirs && (
-                        <p className="mt-1 font-mono text-[11px] text-[var(--ink2)]">{WHO_LABEL[other]} said {votes.theirs}</p>
-                      )}
-                      <div className="mt-3">
-                        <VoteButtons start={start} recipeId={r.id} current={votes?.mine ?? null} />
-                      </div>
+      {plannedRecipes.length > 0 ? (
+        <section className="mt-4">
+          <div className="flex items-center gap-3">
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-rule2">
+              <div className="h-full rounded-full bg-go transition-[width] duration-300 ease-out motion-reduce:transition-none" style={{ width: `${pct}%` }} />
+            </div>
+            <span className="text-sm text-ink2">{votedCount} of {plannedRecipes.length} voted</span>
+          </div>
+
+          <ul className="mt-4 flex flex-col gap-4">
+            {plannedRecipes.map((r) => {
+              const votes = voteByRecipe.get(r.id);
+              return (
+                <li key={r.id} className="card overflow-hidden">
+                  <DishArt imageUrl={publicImageUrl(r.image_path)} title={r.title} hue={hueForRecipe(r.id)} tall />
+                  <div className="p-4">
+                    <h2 className="section-title">{r.title}</h2>
+                    {votes?.theirs && (
+                      <p className="mt-0.5 text-sm text-ink2">{WHO_LABEL[other]} said {votes.theirs}</p>
+                    )}
+                    <div className="mt-3">
+                      <VoteButtons start={start} recipeId={r.id} current={votes?.mine ?? null} />
                     </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
-        {thisWeek && (
-          <>
-            <SuggestRecipe start={start} />
-            {sentIdeas.length > 0 && (
-              <div className="mt-3">
-                <h2 className={EYEBROW}>Ideas you&apos;ve sent</h2>
-                <ul className="mt-2 flex flex-col gap-1.5">
-                  {sentIdeas.map((s) => (
-                    <li key={s.suggestionId} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--rule)] bg-[var(--card)] px-3 py-2 text-sm">
-                      <span>
-                        <span className="font-medium">{s.title}</span>
-                        {s.note && <span className="ml-2 text-[var(--ink2)]">{s.note}</span>}
-                      </span>
-                      <form action={removeSuggestion.bind(null, start, s.suggestionId)}>
-                        <button aria-label={`Remove ${s.title}`} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--clay-bg)]">
-                          ✕
-                        </button>
-                      </form>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </>
-        )}
-
-        <section className="mt-8">
-          <h2 className={EYEBROW}>{thisWeek ? "The plan" : "The week"}</h2>
-          {!hasPlan ? (
-            <p className="mt-3 rounded-xl border border-[var(--rule)] bg-[var(--card)] p-4 text-sm text-[var(--ink2)]">
-              Nothing planned yet for this week — check back once Tyler drafts it.
-            </p>
-          ) : (
-            <ul className="mt-3 overflow-hidden rounded-xl border border-[var(--rule)] bg-[var(--card)]">
-              {DAYS.map((day, i) => {
-                const dinner = slotText(day, "dinner");
-                const lunch = slotText(day, "lunch");
-                const dinnerSlot = slotByKey.get(`${day}|dinner`);
-                const canSwap =
-                  thisWeek && isAiConfigured && (dinnerSlot?.fill_type === "cook" || dinnerSlot?.fill_type === "leftover");
-                return (
-                  <li key={day} className={`flex items-center gap-3 px-4 py-2.5 ${i > 0 ? "border-t border-[var(--rule2)]" : ""}`}>
-                    <span className="w-10 shrink-0 font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--ink2)]">{day}</span>
-                    <span className="text-sm">{dinner ?? <span className="text-[var(--ink2)]">—</span>}</span>
-                    <span className="ml-auto flex items-center gap-2">
-                      {lunch && <span className="font-mono text-[11px] text-[var(--ink2)]">lunch: {lunch}</span>}
-                      {canSwap && <SwapSheet start={start} day={day} meal="dinner" label="not this →" />}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </section>
-      </main>
-    </>
+      ) : (
+        <div className="card mt-4 p-6 text-center">
+          <p className="font-medium">{thisWeek ? "Nothing to vote on yet" : "Nothing was cooked this week"}</p>
+          {thisWeek && <p className="mt-1 text-sm text-ink2">Meals show up here as soon as they&apos;re on the week.</p>}
+        </div>
+      )}
+
+      {thisWeek && (
+        <>
+          <SuggestRecipe start={start} />
+          {sentIdeas.length > 0 && (
+            <section className="mt-6">
+              <h2 className="section-title">Ideas you&apos;ve sent</h2>
+              <ul className="card mt-2.5 divide-y divide-rule2 px-4">
+                {sentIdeas.map((s) => (
+                  <li key={s.suggestionId} className="flex items-center justify-between gap-3 py-1.5">
+                    <span className="min-w-0 py-1">
+                      <span className="block font-medium leading-snug">{s.title}</span>
+                      {s.note && <span className="text-sm text-ink2">{s.note}</span>}
+                    </span>
+                    <form action={removeSuggestion.bind(null, start, s.suggestionId)}>
+                      <button aria-label={`Remove ${s.title}`} className="icon-btn -mr-2"><Icon name="close" size={18} /></button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+
+      {hasPlan && (
+        <section className="mt-8">
+          <h2 className="section-title">{thisWeek ? "The plan" : "The week"}</h2>
+          <ul className="card mt-2.5 divide-y divide-rule2 px-4">
+            {DAYS.map((day) => {
+              const dinner = slotText(day, "dinner");
+              const lunch = slotText(day, "lunch");
+              const dinnerSlot = slotByKey.get(`${day}|dinner`);
+              const canSwap =
+                thisWeek && isAiConfigured && (dinnerSlot?.fill_type === "cook" || dinnerSlot?.fill_type === "leftover");
+              return (
+                <li key={day} className="flex items-center gap-3 py-3">
+                  <span className="w-10 shrink-0 self-start pt-px text-sm text-ink2">{dayLabel(day).slice(0, 3)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block leading-snug ${dinner ? "font-medium" : "text-ink2"}`}>{dinner ?? "Open"}</span>
+                    {lunch && <span className="text-sm text-ink2">Lunch: {lunch}</span>}
+                  </span>
+                  {canSwap && <SwapSheet start={start} day={day} meal="dinner">Swap</SwapSheet>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </main>
   );
 }

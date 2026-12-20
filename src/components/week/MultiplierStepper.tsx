@@ -1,7 +1,8 @@
 "use client";
 
-import { useTransition } from "react";
+import { useOptimistic, useTransition } from "react";
 import { setMultiplier } from "@/app/week/[start]/actions";
+import { Icon } from "@/components/Icon";
 
 export function MultiplierStepper({
   start,
@@ -13,35 +14,26 @@ export function MultiplierStepper({
   value: number;
 }) {
   const [pending, startTransition] = useTransition();
+  const [shown, setShown] = useOptimistic(value);
 
   const step = (delta: number) => {
-    const next = Math.max(1, Math.min(8, value + delta));
-    if (next === value) return;
-    startTransition(() => setMultiplier(start, cookEventId, next));
+    const next = Math.max(1, Math.min(8, shown + delta));
+    if (next === shown) return;
+    startTransition(async () => {
+      setShown(next);
+      await setMultiplier(start, cookEventId, next);
+    });
   };
 
+  const btn = "flex h-8 w-8 items-center justify-center text-ink2 hover:text-ink disabled:opacity-30";
   return (
-    <div
-      className={`inline-flex items-center rounded-lg border border-[var(--rule)] bg-[var(--card)] ${pending ? "opacity-50" : ""}`}
-    >
-      <button
-        type="button"
-        onClick={() => step(-1)}
-        disabled={pending || value <= 1}
-        aria-label="Decrease multiplier"
-        className="px-2.5 py-1 text-lg leading-none disabled:opacity-30"
-      >
-        −
+    <div className="inline-flex items-center rounded-[0.65rem] border border-rule bg-card" role="group" aria-label="Batch size">
+      <button type="button" onClick={() => step(-1)} disabled={pending || shown <= 1} aria-label="Smaller batch" className={btn}>
+        <Icon name="minus" size={15} />
       </button>
-      <span className="min-w-9 text-center font-mono text-sm font-medium tabular-nums">×{value}</span>
-      <button
-        type="button"
-        onClick={() => step(1)}
-        disabled={pending || value >= 8}
-        aria-label="Increase multiplier"
-        className="px-2.5 py-1 text-lg leading-none disabled:opacity-30"
-      >
-        +
+      <span className="min-w-6 text-center text-sm font-semibold tabular-nums">{shown}×</span>
+      <button type="button" onClick={() => step(1)} disabled={pending || shown >= 8} aria-label="Bigger batch" className={btn}>
+        <Icon name="plus" size={15} />
       </button>
     </div>
   );

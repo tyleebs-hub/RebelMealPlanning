@@ -15,6 +15,8 @@ import {
   formatWeekRange,
   isWeekStart,
   weekStartOfToday,
+  todayIso,
+  dateForDay,
   tzFor,
   SAUCE_ROTATION,
 } from "@/lib/week";
@@ -23,7 +25,6 @@ import type { MealType } from "@/lib/types";
 import { recipeCost, weeklyCost, type RecipeCost } from "@/lib/cost";
 import { loadPrices } from "@/lib/cost-data";
 import { CoverageMeters } from "@/components/week/CoverageMeters";
-import { CostPanel } from "@/components/week/CostPanel";
 import { HouseholdSettings } from "@/components/week/HouseholdSettings";
 import { GeneratePlan } from "@/components/week/GeneratePlan";
 import { PlanChat } from "@/components/week/PlanChat";
@@ -31,13 +32,13 @@ import { isAiConfigured } from "@/lib/ai/client";
 import { WeekGrid, type DayView, type SlotView } from "@/components/week/WeekGrid";
 import { autoFillLunches, removeSuggestion } from "./actions";
 import { PingCharity } from "@/components/week/PingCharity";
-import { AppHeader } from "@/components/AppHeader";
+import { Icon } from "@/components/Icon";
+import { publicImageUrl } from "@/lib/storage";
+import { loadDraft } from "@/lib/week-draft";
 import { currentHousehold } from "@/lib/session";
 import { loadHouseholdConfig } from "@/lib/household";
 
 export const dynamic = "force-dynamic";
-
-const EYEBROW = "font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink2)]";
 
 type PickRecipe = {
   id: string;
@@ -124,6 +125,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
       return {
         fill: "cook",
         title: ce?.recipe.title,
+        imageUrl: publicImageUrl(ce?.recipe.image_path),
         hue,
         multiplier: ce?.multiplier,
         produced: ce ? ce.recipe.base_servings * ce.multiplier : 0,
@@ -136,6 +138,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
     return {
       fill: "leftover",
       title: ce?.recipe.title,
+      imageUrl: publicImageUrl(ce?.recipe.image_path),
       hue,
       recipeId: ce?.recipe_id,
       sauce: slot.sauce,
@@ -145,8 +148,12 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
     };
   };
 
+  const today = todayIso(tz);
+  const thisWeek = weekStartOfToday(tz);
   const days: DayView[] = DAYS.map((day) => ({
     day,
+    isToday: dateForDay(start, day) === today,
+    isPast: start === thisWeek && dateForDay(start, day) < today,
     label: dayLabel(day),
     dateLabel: dayDateLabel(start, day),
     dinner: slotView(slotByKey.get(`${day}|dinner`)),
@@ -200,122 +207,116 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
     .filter(([, n]) => n >= 4)
     .map(([id, n]) => ({ title: eventById.get(id)?.recipe.title ?? "a cook", count: n }));
 
-  const autoFill = (
+  // A suggested plan saved for this week, minus any dinner that's been filled
+  // in some other way since.
+  const draft = isAiConfigured ? await loadDraft(household, start) : null;
+  const openProposals = (draft?.status === "ready" ? draft.plan?.proposals ?? [] : []).filter(
+    (p) => p.kind === "prep" || !slotByKey.get(`${p.day}|dinner`)?.fill_type,
+  );
+  const draftPlan = draft?.plan && openProposals.length ? { ...draft.plan, proposals: openProposals } : null;
+
+  const autoFill = spare >= cfg.lunchServings && (
     <form action={autoFillLunches.bind(null, start)}>
-      <button className="rounded-lg border border-[var(--rule)] px-2.5 py-1 text-xs font-medium hover:bg-[var(--rule2)]">
-        Auto-fill lunches
-      </button>
+      <button className="btn btn-sm">Auto-fill lunches</button>
     </form>
   );
+  const heading = start === thisWeek ? "This week" : start === addDaysIso(thisWeek, 7) ? "Next week" : start === addDaysIso(thisWeek, -7) ? "Last week" : "Week of";
 
   return (
-    <>
-      <AppHeader active="week" />
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:py-10">
-      <header className="flex items-center justify-between">
-        <Link href={`/week/${prev}`} className="rounded-lg px-2 py-1 text-lg text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--ink)]" aria-label="Previous week">←</Link>
-        <div className="text-center">
-          <span className={EYEBROW}>Week of</span>
-          <h1 className="mt-0.5 font-mono text-base font-medium sm:text-lg">{formatWeekRange(start)}</h1>
-          {start === weekStartOfToday(tz) && <p className={`mt-0.5 ${EYEBROW}`}>this week</p>}
+    <main className="mx-auto w-full max-w-6xl px-4 py-5 sm:py-8">
+      <header className="flex items-center justify-between gap-2">
+        <div>
+          <p className="label">
+            {heading}
+            {start !== thisWeek && <Link href={`/week/${thisWeek}`} className="link ml-2.5">Go to this week</Link>}
+          </p>
+          <h1 className="page-title mt-0.5 whitespace-nowrap">{formatWeekRange(start)}</h1>
         </div>
-        <Link href={`/week/${next}`} className="rounded-lg px-2 py-1 text-lg text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--ink)]" aria-label="Next week">→</Link>
+        <div className="flex items-center">
+          <Link href={`/week/${prev}`} className="icon-btn" aria-label="Previous week"><Icon name="left" /></Link>
+          <Link href={`/week/${next}`} className="icon-btn -mr-2" aria-label="Next week"><Icon name="right" /></Link>
+        </div>
       </header>
 
       <div className="mt-4">
-        <CoverageMeters coverage={coverage} spare={spare} lunchServings={cfg.lunchServings} />
+        <CoverageMeters start={start} coverage={coverage} spare={spare} lunchServings={cfg.lunchServings} cost={cost} />
       </div>
 
-      <div className="mt-3">
-        <CostPanel start={start} cost={cost} />
-      </div>
-
-      <HouseholdSettings start={start} initial={cfg} />
-
-      {sauceNudges.length > 0 && (
-        <div className="mt-3 rounded-lg border px-3 py-2 text-sm" style={{ borderColor: "var(--amber)", background: "var(--amber-soft)", color: "var(--amber-text)" }}>
-          {sauceNudges.map((n) => (
-            <p key={n.title}>
-              {n.count} lunches use <strong>{n.title}</strong> — vary the sauce so it doesn&apos;t feel like the same lunch. Try {SAUCE_ROTATION.join(", ")}.
-            </p>
-          ))}
-        </div>
-      )}
+      {sauceNudges.map((n) => (
+        <p key={n.title} className="mt-3 rounded-2xl px-4 py-3 text-sm" style={{ background: "var(--amber-soft)", color: "var(--amber-text)" }}>
+          <strong className="font-semibold">{n.title}</strong> is lunch {n.count} times. Change up the sauce so it doesn&apos;t get old: {SAUCE_ROTATION.join(", ")}.
+        </p>
+      ))}
 
       {showVoting && charityPicks.length > 0 && (
-        <section className="mt-4 rounded-xl border px-4 py-3" style={{ borderColor: "var(--go)", background: "var(--go-soft, var(--rule2))" }}>
-          <h2 className={EYEBROW}>Charity wants to try</h2>
-          <ul className="mt-2 flex flex-col gap-1.5">
+        <section className="card mt-4 p-5">
+          <h2 className="section-title">Charity wants to try</h2>
+          <ul className="mt-2 divide-y divide-rule2">
             {charityPicks.map((p) => (
-              <li key={p.suggestionId} className="flex items-center justify-between gap-3 text-sm">
-                <span>
-                  <span className="font-medium">{p.title}</span>
-                  {p.note && <span className="ml-2 text-[var(--ink2)]">{p.note}</span>}
-                </span>
-                <span className="flex shrink-0 items-center gap-3">
-                  <Link href={`/recipes/${p.id}`} className="font-mono text-xs text-[var(--ink2)] underline underline-offset-2 hover:text-[var(--ink)]">
-                    view
-                  </Link>
-                  <form action={removeSuggestion.bind(null, start, p.suggestionId)}>
-                    <button aria-label={`Remove ${p.title}`} className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--ink2)] hover:bg-[var(--rule2)] hover:text-[var(--clay-bg)]">
-                      ✕
-                    </button>
-                  </form>
-                </span>
+              <li key={p.suggestionId} className="flex items-center justify-between gap-3 py-1">
+                <Link href={`/recipes/${p.id}`} className="min-w-0 py-1.5 hover:text-go">
+                  <span className="block font-medium">{p.title}</span>
+                  {p.note && <span className="text-sm text-ink2">{p.note}</span>}
+                </Link>
+                <form action={removeSuggestion.bind(null, start, p.suggestionId)}>
+                  <button aria-label={`Remove ${p.title}`} className="icon-btn -mr-2"><Icon name="close" size={18} /></button>
+                </form>
               </li>
             ))}
           </ul>
-          <p className="mt-2 font-mono text-[10px] text-[var(--ink2)]">Tap a day&apos;s + Dinner to work one in — it clears from here once you do.</p>
+          <p className="mt-2 text-sm text-ink2">Add one to a dinner below and it leaves this list.</p>
         </section>
       )}
 
-      {/* The week — tap a slot to fill it */}
+      {/* The week: tap a slot to fill it */}
       <section className="mt-8">
         {isAiConfigured ? (
-          <GeneratePlan start={start} title="The week">{autoFill}</GeneratePlan>
+          <GeneratePlan key={start} start={start} title="Meals" initialPlan={draftPlan} fromSunday={draft?.from === "sunday"}>{autoFill}</GeneratePlan>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <h2 className={EYEBROW}>The week</h2>
+            <h2 className="section-title">Meals</h2>
             {autoFill}
           </div>
         )}
         <WeekGrid start={start} days={days} cooks={pickerCooks} recipes={pickerRecipes} sauces={SAUCE_ROTATION} aiEnabled={isAiConfigured} />
       </section>
 
+      {cookEvents.length > 0 && (
+        <Link href={`/week/${start}/grocery`} className="btn mt-4 w-full sm:w-auto">
+          <Icon name="grocery" size={18} /> Grocery list
+        </Link>
+      )}
+
       {isAiConfigured && <PlanChat start={start} />}
 
-      {/* Charity's votes — she votes on whatever you've drafted above */}
+      {/* Charity's votes: she votes on whatever you've drafted above */}
       {showVoting && (
-      <section className="mt-8">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className={EYEBROW}>Charity&apos;s votes</h2>
+        <section className="mt-10">
+          <h2 className="section-title">Charity&apos;s votes</h2>
+          {plannedRecipes.length === 0 ? (
+            <p className="mt-1.5 text-sm text-ink2">Once there are meals on the week, send her the list to vote on.</p>
+          ) : (
+            <ul className="card mt-3 divide-y divide-rule2 px-4">
+              {plannedRecipes.map((r) => {
+                const v = charityVoteByRecipe.get(r.id) ?? null;
+                const tone =
+                  v === "yes" ? "var(--go)" : v === "pass" ? "var(--clay-bg)" : v === "sure" ? "var(--amber-text)" : "var(--ink2)";
+                return (
+                  <li key={r.id} className="flex items-center justify-between gap-4 py-3 text-[0.9375rem]">
+                    <span>{r.title}</span>
+                    <span className="shrink-0 text-sm font-medium" style={{ color: tone }}>
+                      {v === "yes" ? "Yes!" : v === "pass" ? "Pass" : v === "sure" ? "Sure" : "No vote yet"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <PingCharity />
-        </div>
-
-        {plannedRecipes.length === 0 ? (
-          <p className="mt-3 text-sm text-[var(--ink2)]">
-            Draft the week above, then tap Ping Charity to send her the list to vote on.
-          </p>
-        ) : (
-          <ul className="mt-3 flex flex-col gap-1.5">
-            {plannedRecipes.map((r) => {
-              const v = charityVoteByRecipe.get(r.id) ?? null;
-              const tone =
-                v === "yes" ? "var(--go)" : v === "pass" ? "var(--clay-bg)" : v === "sure" ? "var(--amber)" : "var(--ink2)";
-              return (
-                <li key={r.id} className="flex items-center justify-between gap-3 rounded-lg border border-[var(--rule)] bg-[var(--card)] px-3 py-2 text-sm">
-                  <span>{r.title}</span>
-                  <span className="font-mono text-xs" style={{ color: tone }}>
-                    {v === "yes" ? "excited" : v === "pass" ? "wants gone" : v === "sure" ? "sure" : "no vote yet"}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+        </section>
       )}
-      </main>
-    </>
+
+      <HouseholdSettings start={start} initial={cfg} />
+    </main>
   );
 }
