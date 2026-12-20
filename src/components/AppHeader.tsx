@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { tzFor, weekStartOfToday } from "@/lib/week";
 import { isAuthConfigured } from "@/lib/auth";
-import { currentHousehold } from "@/lib/session";
+import { currentSession } from "@/lib/session";
 import { DesktopNav, TabBar, type NavItem } from "@/components/AppNav";
 import { AccountMenu } from "@/components/AccountMenu";
 
@@ -14,7 +14,8 @@ const WORDMARK: Record<string, string> = {
 // Lives in the root layout so it stays put between pages. Signed out (the login
 // page) it renders nothing.
 export async function AppHeader() {
-  const signedIn = await currentHousehold();
+  const session = await currentSession();
+  const signedIn = session?.household ?? null;
   if (!signedIn && isAuthConfigured()) return null;
   const household = signedIn ?? "leber";
   const wordmark = WORDMARK[household] ?? "Meals";
@@ -41,7 +42,7 @@ export async function AppHeader() {
           </Link>
           <div className="flex items-center gap-1">
             <DesktopNav items={items} />
-            <AccountMenu />
+            <AccountMenu canSignOut={session?.who !== "charity"} />
           </div>
         </div>
       </header>

@@ -14,12 +14,14 @@ export function Sheet({
   subtitle,
   onClose,
   footer,
+  tall,
   children,
 }: {
   title: string;
   subtitle?: React.ReactNode;
   onClose: () => void;
   footer?: React.ReactNode;
+  tall?: boolean; // hold full height, so the sheet doesn't jump as its contents change
   children: React.ReactNode;
 }) {
   const id = useId();
@@ -54,7 +56,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="sheet-panel flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-card sm:rounded-3xl"
+        className={`sheet-panel flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-card sm:rounded-3xl ${tall ? "h-[90dvh]" : ""}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-rule2 py-3 pl-5 pr-3">

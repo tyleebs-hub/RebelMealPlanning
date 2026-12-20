@@ -87,7 +87,10 @@ Usage is a short list of regulars: about a dozen dishes make up most dinners, ou
 library of thousands. The app leans on that (`src/lib/cook-history.ts`):
 
 - The dinner picker opens with **Your regulars** (most-cooked first) for one-tap adds,
-  then search. The full recipe list is not sent with the week page; it loads from
+  then search. Typing a name searches every meal type, made-before dishes first. A filled
+  slot's sheet also has "Move to" day chips, a "Leftovers go to lunches" switch (the
+  recipe's `reheats_well`, which re-syncs lunches), and "Change it to". A tap shows on its
+  slot while it saves, and a removed meal can be undone for a few seconds. The full recipe list is not sent with the week page; it loads from
   `/api/recipes` the first time a slot is opened.
 - The library sorts cooked recipes first, shows "Made N times", and has a "Made before"
   filter.
@@ -178,6 +181,8 @@ scoping needs no id lookup.
 - **Voting is Leber-only.** `households.voting_enabled` is false for Mom: no vote
   page, no Ping, no Charity's-votes section.
 - **Home is Today.** `/` sends Tyler and Mom to Today and Charity to the vote page.
+  Today lists lunch then dinner; an empty meal links straight to that slot's picker
+  (`/week/<start>?pick=<day>-<meal>`).
   Today points to the week when there is a suggested plan waiting or nothing planned yet.
 
 ## Schema
@@ -354,8 +359,9 @@ This powers **custom plans**: on any slot, enter a name + cost + servings (e.g. 
 $25, 6 servings) — it's saved as a reheatable "Custom" recipe with that flat cost and
 cooked, so leftovers feed lunches and the cost lands in the weekly total like any cook.
 Typing a name into the slot's search box and tapping "Add as written" does the same with
-no cost and no leftovers ("in n out"). Custom recipes are never proposed by the AI planner
-and never asked about in the last-week review.
+no cost and no leftovers ("in n out"). Custom recipes are never proposed by the AI planner,
+never asked about in the last-week review, not voted on, and hidden from the recipe
+library. A typed night with nothing left over shows no batch size on the week.
 
 The weekly readout splits spend the way coverage does. A cook's cost is fixed once you
 buy for it; assigning its servings to more lunch slots does not add cost, it spreads the
@@ -369,7 +375,8 @@ unallocated   = cooked-but-unclaimed servings * cost/serving
 ```
 
 Weekly budgets (`weekly_dinner_budget`, `weekly_lunch_budget`) live in `app_settings` and
-are editable in the UI. Out slots (Costco pizza, eating out) carry no recipe cost. Prices
+are editable under "Servings, goals and budget" on the week view; the coverage card shows
+the week's cost against their sum. Out slots (Costco pizza, eating out) carry no recipe cost. Prices
 are entered inline on the grocery list and read server-side with the secret key.
 
 ## AI suggestions
@@ -389,9 +396,10 @@ coverage. Nothing an AI produced becomes a real cook event without a tap.
   no longer proposes them and accepting skips any found in an old draft), respecting locked cooks and Friday pizza. Renders as a draft; accept
   all / accept one / regenerate; accepting commits cooks and syncs the lunches.
 - **Sunday draft** (`/api/cron/daily`, scheduled in `vercel.json`): Sunday around 8pm
-  Pacific / 9pm Mountain, the same planner drafts Monday through Saturday for each
-  household and leaves it waiting on the week view, with a banner on Today (and Vote).
-  Pizza Friday is a Leber rule only; Mom's Fridays get planned. Monday retries if it
+  Pacific, the same planner drafts Monday through Saturday for the Leber household and
+  leaves it waiting on the week view, with a banner on Today (and Vote). It is off for
+  Mom's household (`SUNDAY_HOUSEHOLDS`), which isn't planning here these days.
+  Pizza Friday is a Leber rule only. Monday retries if it
   failed. It's still only a suggestion until accepted. The job runs daily because it also
   keeps Supabase's free tier from pausing. Optional `CRON_SECRET` locks the route to Vercel.
 - **Charity's Swap** (`swapSlot`/`applySwap`): a swap control on filled dinner slots (week

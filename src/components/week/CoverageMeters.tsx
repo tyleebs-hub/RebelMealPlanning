@@ -2,6 +2,7 @@ import Link from "next/link";
 import { setMultiplier, syncLunches } from "@/app/week/[start]/actions";
 import { money, type WeeklyCost } from "@/lib/cost";
 import type { Coverage } from "@/lib/week";
+import { SubmitButton } from "@/components/SubmitButton";
 
 function Meter({ label, value, target, color }: { label: string; value: number; target: number; color: string }) {
   const pct = target > 0 ? Math.min(100, Math.round((value / target) * 100)) : 0;
@@ -31,12 +32,14 @@ export function CoverageMeters({
   idea,
   waiting,
   cost,
+  budget,
 }: {
   start: string;
   coverage: Coverage;
   idea: { cookId: string; title: string; multiplier: number; lunches: number } | null;
   waiting: number; // lunches the leftovers on hand could cover right now
   cost: WeeklyCost;
+  budget: number; // the week's dinner + lunch budget; 0 hides the comparison
 }) {
   const short = coverage.lunchPortions < coverage.lunchTarget;
   const note =
@@ -54,7 +57,7 @@ export function CoverageMeters({
           <p className="min-w-0 flex-1 text-sm leading-snug text-ink2">
             The leftovers already cover {waiting} more {waiting === 1 ? "lunch" : "lunches"}.
           </p>
-          <button className="btn btn-sm shrink-0">Fill {waiting === 1 ? "it" : "them"} in</button>
+          <SubmitButton className="btn btn-sm shrink-0" busy="Filling…">Fill {waiting === 1 ? "it" : "them"} in</SubmitButton>
         </form>
       )}
 
@@ -64,7 +67,7 @@ export function CoverageMeters({
             A {idea.multiplier}× batch of <span className="font-medium text-ink">{idea.title}</span> would cover {idea.lunches} more{" "}
             {idea.lunches === 1 ? "lunch" : "lunches"}.
           </p>
-          <button className="btn btn-sm shrink-0">Make it {idea.multiplier}×</button>
+          <SubmitButton className="btn btn-sm shrink-0">Make it {idea.multiplier}×</SubmitButton>
         </form>
       )}
 
@@ -73,7 +76,8 @@ export function CoverageMeters({
           <span>{note}</span>
           {cost.total > 0 && (
             <span>
-              <span className="font-semibold tabular-nums text-ink">{money(cost.total)}</span> for the week
+              <span className={`font-semibold tabular-nums ${budget > 0 && cost.total > budget ? "text-clay" : "text-ink"}`}>{money(cost.total)}</span>
+              {budget > 0 ? ` of $${Math.round(budget)} for the week` : " for the week"}
               {cost.unpricedCooks > 0 && (
                 <>
                   {", "}

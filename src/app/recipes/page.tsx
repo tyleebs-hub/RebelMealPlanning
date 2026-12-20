@@ -41,6 +41,7 @@ export default async function RecipesPage() {
         .from("recipes")
         .select(TILE_COLS)
         .eq("household_id", household)
+        .or("source_name.is.null,source_name.neq.Custom") // typed nights ("in n out") aren't recipes
         .order("title", { ascending: true })
         .range(from, from + 999);
       if (error) { loadError = error.message; break; }

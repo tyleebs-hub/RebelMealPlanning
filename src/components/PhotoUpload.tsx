@@ -62,7 +62,7 @@ export function PhotoUpload({ recipeId, hasPhoto }: { recipeId: string; hasPhoto
           onClick={() => startTransition(() => removeRecipePhoto(recipeId))}
           className="btn btn-sm btn-quiet"
         >
-          Remove
+          Remove photo
         </button>
       )}
       {error && <span className="text-sm text-clay">{error}</span>}

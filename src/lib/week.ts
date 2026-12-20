@@ -115,6 +115,7 @@ export type CookRecipe = {
   active_min: number | null;
   total_min: number | null;
   flat_cost: number | null;
+  source_name?: string | null; // "Custom" = a typed night, not a real recipe
 };
 
 export type CookEvent = {

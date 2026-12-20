@@ -4,7 +4,7 @@ import type { CookEvent, Slot } from "@/lib/week";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const RECIPE_COLS =
-  "id,title,image_path,base_servings,reheats_well,is_component,scales_cheaply,meal_types,active_min,total_min,flat_cost";
+  "id,title,image_path,base_servings,reheats_well,is_component,scales_cheaply,meal_types,active_min,total_min,flat_cost,source_name";
 
 // Get or create the week row for a Monday start date within a household.
 // Idempotent. On first creation, the Leber household seeds a default Friday

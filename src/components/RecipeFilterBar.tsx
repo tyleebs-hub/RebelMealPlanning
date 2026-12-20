@@ -25,12 +25,14 @@ export function RecipeFilterBar({
   resultCount,
   placeholder = "Search recipes",
   home = EMPTY_FILTERS,
+  hideMeals = false,
 }: {
   filters: RecipeFilters;
   onChange: (f: RecipeFilters) => void;
   resultCount?: number;
   placeholder?: string;
   home?: RecipeFilters; // what "Clear filters" returns to (a picker starts on its meal)
+  hideMeals?: boolean; // a slot's picker already knows its meal
 }) {
   const changed = JSON.stringify(filters) !== JSON.stringify(home);
   const set = (patch: Partial<RecipeFilters>) => onChange({ ...filters, ...patch });
@@ -58,7 +60,7 @@ export function RecipeFilterBar({
 
       <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5 py-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
         <Chip on={filters.cooked} onClick={() => set({ cooked: !filters.cooked })}>Made before</Chip>
-        {MEAL_TYPES.map((m) => (
+        {!hideMeals && MEAL_TYPES.map((m) => (
           <Chip key={m} on={filters.meals.includes(m)} onClick={() => toggleMeal(m)}>
             {m[0].toUpperCase() + m.slice(1)}
           </Chip>

@@ -10,11 +10,12 @@ import { computeCoverage, dayNameOf, todayIso, tzFor, weekStartOf } from "@/lib/
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-// Who gets a plan waiting for them on Sunday evening.
-const SUNDAY_HOUSEHOLDS = ["leber", "mom"];
+// Who gets a plan waiting for them on Sunday evening. Mom's household isn't
+// planning here these days, so it's off for her: each draft is a paid call.
+const SUNDAY_HOUSEHOLDS = ["leber"];
 
-// Runs once a day at 04:00 UTC. In winter that's Sunday 8pm Pacific (Leber) and
-// 9pm Mountain (Mom); an hour later in summer. See vercel.json. Two jobs:
+// Runs once a day at 04:00 UTC. In winter that's Sunday 8pm Pacific (Leber);
+// an hour later in summer. See vercel.json. Two jobs:
 //  1. Touch the database, so Supabase's free tier never sees 7 idle days and
 //     pauses the project.
 //  2. On Sunday evening, draft the week ahead. Monday retries if that failed.

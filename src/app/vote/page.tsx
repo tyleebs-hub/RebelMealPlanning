@@ -13,6 +13,8 @@ import { hueForRecipe } from "@/lib/hues";
 import { publicImageUrl } from "@/lib/storage";
 
 import { DraftBanner } from "@/components/week/DraftBanner";
+import { LastWeekReview } from "@/components/week/LastWeekReview";
+import { loadDinnersToRate } from "@/lib/ratings";
 import { Icon } from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
@@ -37,9 +39,11 @@ export default async function VotePage({
   const thisWeek = start === weekStartNow;
   const upcoming = start > weekStartNow;
 
-  const [{ suggestions }, { cookEvents, slots }] = await Promise.all([
+  const [{ suggestions }, { cookEvents, slots }, toReview] = await Promise.all([
     loadSuggestions(start, session.household),
     loadWeek(start, session.household),
+    // Charity lands here, not on the week, so last week's question comes to her.
+    thisWeek && session.who === "charity" ? loadDinnersToRate(session.household, addDaysIso(start, -7), session.who) : [],
   ]);
 
   const eventById = new Map(cookEvents.map((c) => [c.id, c]));
@@ -69,7 +73,8 @@ export default async function VotePage({
   }
   const order = (id: string) => (dinnerDay.has(id) ? DAYS.indexOf(dinnerDay.get(id) as Day) : 99);
   const plannedRecipes = [
-    ...new Map(cookEvents.map((c) => [c.recipe_id, c.recipe])).entries(),
+    // Typed nights ("in n out") aren't dishes to vote on.
+    ...new Map(cookEvents.filter((c) => c.recipe.source_name !== "Custom").map((c) => [c.recipe_id, c.recipe])).entries(),
   ]
     .map(([id, recipe]) => ({ id, title: recipe.title, image_path: recipe.image_path, day: dinnerDay.get(id) ?? null }))
     .sort((a, b) => order(a.id) - order(b.id));
@@ -106,6 +111,13 @@ export default async function VotePage({
 
       {thisWeek && me === "tyler" && <DraftBanner household={session.household} />}
 
+      {toReview.length > 0 && (
+        <LastWeekReview
+          weekKey={addDaysIso(start, -7)}
+          dishes={toReview.map((r) => ({ id: r.id, title: r.title, imageUrl: publicImageUrl(r.image_path) }))}
+        />
+      )}
+
       {plannedRecipes.length > 0 ? (
         <section className="mt-4">
           <div className="flex items-center gap-3">
@@ -114,6 +126,11 @@ export default async function VotePage({
             </div>
             <span className="text-sm text-ink2">{votedCount} of {plannedRecipes.length} voted</span>
           </div>
+          <p className="mt-2 text-sm text-ink2" role="status">
+            {votedCount === plannedRecipes.length
+              ? `All voted. ${WHO_LABEL[other]} can see your picks.`
+              : `Voting as ${WHO_LABEL[me]}.`}
+          </p>
 
           <ul className="mt-4 flex flex-col gap-4">
             {plannedRecipes.map((r) => {

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import type { HouseholdConfig } from "@/lib/types";
 import { Icon } from "@/components/Icon";
-import { setHouseholdConfig } from "@/app/week/[start]/actions";
+import { setBudget, setHouseholdConfig } from "@/app/week/[start]/actions";
 
 
 function Field({ label, hint, value, onChange }: { label: string; hint: string; value: number; onChange: (n: number) => void }) {
@@ -25,8 +25,9 @@ function Field({ label, hint, value, onChange }: { label: string; hint: string; 
   );
 }
 
-export function HouseholdSettings({ start, initial }: { start: string; initial: HouseholdConfig }) {
+export function HouseholdSettings({ start, initial, budgets }: { start: string; initial: HouseholdConfig; budgets: { dinner: number; lunch: number } }) {
   const [cfg, setCfg] = useState(initial);
+  const [money, setMoney] = useState(budgets);
   const [pending, startTransition] = useTransition();
   const [saved, setSaved] = useState(false);
 
@@ -34,11 +35,15 @@ export function HouseholdSettings({ start, initial }: { start: string; initial: 
     cfg.dinnerServings !== initial.dinnerServings ||
     cfg.lunchServings !== initial.lunchServings ||
     cfg.targetDinners !== initial.targetDinners ||
-    cfg.targetLunches !== initial.targetLunches;
+    cfg.targetLunches !== initial.targetLunches ||
+    money.dinner !== budgets.dinner ||
+    money.lunch !== budgets.lunch;
 
   const save = () => {
     startTransition(async () => {
       await setHouseholdConfig(start, cfg);
+      if (money.dinner !== budgets.dinner) await setBudget(start, "dinner", money.dinner);
+      if (money.lunch !== budgets.lunch) await setBudget(start, "lunch", money.lunch);
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     });
@@ -47,7 +52,7 @@ export function HouseholdSettings({ start, initial }: { start: string; initial: 
   return (
     <details className="card mt-10 px-5">
       <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 font-medium">
-        Servings and weekly goals
+        Servings, goals and budget
         <Icon name="down" size={18} className="text-ink2" />
       </summary>
       <div className="max-w-md border-t border-rule2 pb-5 pt-2">
@@ -55,6 +60,8 @@ export function HouseholdSettings({ start, initial }: { start: string; initial: 
         <Field label="Lunch" hint="servings each" value={cfg.lunchServings} onChange={(n) => setCfg({ ...cfg, lunchServings: n })} />
         <Field label="Dinners" hint="cooked a week" value={cfg.targetDinners} onChange={(n) => setCfg({ ...cfg, targetDinners: n })} />
         <Field label="Lunches" hint="packed a week" value={cfg.targetLunches} onChange={(n) => setCfg({ ...cfg, targetLunches: n })} />
+        <Field label="Dinner budget" hint="dollars a week" value={money.dinner} onChange={(n) => setMoney({ ...money, dinner: n })} />
+        <Field label="Lunch budget" hint="dollars a week" value={money.lunch} onChange={(n) => setMoney({ ...money, lunch: n })} />
         <button type="button" onClick={save} disabled={!dirty || pending} className="btn btn-primary mt-3">
           {pending ? "Saving…" : saved ? "Saved" : "Save"}
         </button>

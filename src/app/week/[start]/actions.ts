@@ -67,7 +67,7 @@ export async function addCookEvent(formData: FormData) {
 // Slot-first: tapping a slot and choosing a recipe creates the cook on that day
 // at 1x and fills the slot. Dinner cooks reserve DINNER_SERVINGS; lunch cooks
 // are prep-kind (reserve nothing). The multiplier stepper then lives on the slot.
-export async function pickCook(start: string, day: Day, meal: Meal, recipeId: string) {
+export async function pickCook(start: string, day: Day, meal: Meal, recipeId: string, multiplier = 1) {
   const household = await requireHousehold();
   if (!recipeId) return;
   const kind = meal === "dinner" ? "dinner" : "prep";
@@ -76,7 +76,7 @@ export async function pickCook(start: string, day: Day, meal: Meal, recipeId: st
   await dropCookAt(sb, weekId, day, meal);
   const { data: ce, error } = await sb
     .from("cook_events")
-    .insert({ week_id: weekId, recipe_id: recipeId, multiplier: 1, day, kind })
+    .insert({ week_id: weekId, recipe_id: recipeId, multiplier: Math.max(1, Math.min(8, Math.round(multiplier) || 1)), day, kind })
     .select("id")
     .single();
   if (error || !ce) throw error ?? new Error("insert cook_event failed");
@@ -404,6 +404,16 @@ export async function castVote(start: string, recipeId: string, vote: "yes" | "s
   await sb.from("votes").upsert({ suggestion_id: suggestionId, who, vote }, { onConflict: "suggestion_id,who" });
   revalidatePath("/vote");
   revalidatePath(`/week/${start}`);
+}
+
+// Whether a dish's leftovers get packed for lunch, set right from the week.
+// It's the recipe's "reheats well" flag, so it sticks for future weeks too.
+export async function setPacksForLunch(start: string, recipeId: string, value: boolean) {
+  const household = await requireHousehold();
+  const sb = getSupabaseAdmin();
+  await sb.from("recipes").update({ reheats_well: value }).eq("id", recipeId).eq("household_id", household);
+  revalidatePath(`/recipes/${recipeId}`);
+  await syncLunches(start);
 }
 
 // Set a weekly food budget (dinner or lunch). Stored in app_settings.

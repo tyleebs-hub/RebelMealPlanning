@@ -26,7 +26,7 @@ import {
 } from "@/lib/week";
 import { hueMapForEvents } from "@/lib/hues";
 import { recipeCost, weeklyCost, type RecipeCost } from "@/lib/cost";
-import { loadPricesFor } from "@/lib/cost-data";
+import { loadBudgets, loadPricesFor } from "@/lib/cost-data";
 import { CoverageMeters } from "@/components/week/CoverageMeters";
 import { HouseholdSettings } from "@/components/week/HouseholdSettings";
 import { GeneratePlan } from "@/components/week/GeneratePlan";
@@ -46,8 +46,15 @@ import { loadHouseholdConfig } from "@/lib/household";
 
 export const dynamic = "force-dynamic";
 
-export default async function WeekPage({ params }: { params: Promise<{ start: string }> }) {
+// "?pick=mon-dinner" (from Today's empty cards) opens that slot's picker on arrival.
+function parsePick(pick: string | undefined): { day: string; meal: "dinner" | "lunch" } | null {
+  const [day, meal] = (pick ?? "").split("-");
+  return (DAYS as readonly string[]).includes(day) && (meal === "dinner" || meal === "lunch") ? { day, meal } : null;
+}
+
+export default async function WeekPage({ params, searchParams }: { params: Promise<{ start: string }>; searchParams: Promise<{ pick?: string }> }) {
   const { start } = await params;
+  const { pick } = await searchParams;
   const household = (await currentHousehold()) ?? "leber";
   const tz = tzFor(household);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !isWeekStart(start)) {
@@ -58,7 +65,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
   const session = await currentSession();
   const today = todayIso(tz);
   const thisWeek = weekStartOfToday(tz);
-  const [cfg, { cookEvents, slots }, { suggestions }, history, draft, toReview] = await Promise.all([
+  const [cfg, { cookEvents, slots }, { suggestions }, history, draft, toReview, budgets] = await Promise.all([
     loadHouseholdConfig(household),
     loadWeek(start, household),
     showVoting
@@ -67,7 +74,9 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
     loadCookHistory(household),
     isAiConfigured ? loadDraft(household, start) : null,
     start === thisWeek && session ? loadDinnersToRate(household, addDaysIso(start, -7), session.who) : [],
+    loadBudgets(household),
   ]);
+  const isCharity = session?.who === "charity"; // she votes; the planning chrome is Tyler's
   const sb = getSupabaseAdmin();
 
   const coverage = computeCoverage(slots, cfg);
@@ -114,9 +123,12 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
         imageUrl: publicImageUrl(ce?.recipe.image_path),
         hue,
         multiplier: ce?.multiplier,
-        produced: ce ? ce.recipe.base_servings * ce.multiplier : 0,
+        // a typed night with nothing left over has no batch worth showing
+        produced: ce && !(ce.recipe.source_name === "Custom" && ce.recipe.base_servings <= cfg.dinnerServings) ? ce.recipe.base_servings * ce.multiplier : 0,
         cookEventId: ce?.id,
         recipeId: ce?.recipe_id,
+        reheats: ce?.recipe.reheats_well,
+        plain: ce?.recipe.source_name === "Custom",
       };
     }
     const led = ce ? ledgerById.get(ce.id) : undefined;
@@ -175,7 +187,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
 
   // The recipes Tyler has drafted this week — what Charity votes on.
   const plannedRecipes = [
-    ...new Map(cookEvents.map((ce) => [ce.recipe_id, ce.recipe.title])).entries(),
+    ...new Map(cookEvents.filter((ce) => ce.recipe.source_name !== "Custom").map((ce) => [ce.recipe_id, ce.recipe.title])).entries(),
   ].map(([id, title]) => ({ id, title }));
   const charityVoteByRecipe = new Map<string, Vote | null>();
   for (const s of suggestions) {
@@ -226,7 +238,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
       </header>
 
       <div className="mt-4">
-        <CoverageMeters start={start} coverage={coverage} idea={idea} waiting={waiting} cost={cost} />
+        <CoverageMeters start={start} coverage={coverage} idea={idea} waiting={waiting} cost={cost} budget={budgets.dinner + budgets.lunch} />
       </div>
 
       {sauceNudges.map((n) => (
@@ -269,7 +281,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
         ) : (
           <h2 className="section-title">Meals</h2>
         )}
-        <WeekGrid start={start} days={days} cooks={pickerCooks} regulars={regulars} servings={{ dinner: cfg.dinnerServings, lunch: cfg.lunchServings }} sauces={SAUCE_ROTATION} aiEnabled={isAiConfigured} />
+        <WeekGrid start={start} days={days} initialPick={parsePick(pick)} cooks={pickerCooks} regulars={regulars} servings={{ dinner: cfg.dinnerServings, lunch: cfg.lunchServings }} sauces={SAUCE_ROTATION} aiEnabled={isAiConfigured} />
       </section>
 
       {cookEvents.length > 0 && (
@@ -281,7 +293,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
       {isAiConfigured && <PlanChat start={start} />}
 
       {/* Charity's votes: she votes on whatever you've drafted above */}
-      {showVoting && (
+      {showVoting && !isCharity && (
         <section className="mt-10">
           <h2 className="section-title">Charity&apos;s votes</h2>
           {plannedRecipes.length === 0 ? (
@@ -307,7 +319,7 @@ export default async function WeekPage({ params }: { params: Promise<{ start: st
         </section>
       )}
 
-      <HouseholdSettings start={start} initial={cfg} />
+      <HouseholdSettings start={start} initial={cfg} budgets={budgets} />
     </main>
   );
 }

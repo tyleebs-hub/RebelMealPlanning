@@ -50,7 +50,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const lunch = slots.find((s) => s.day === dayName && s.meal === "lunch");
 
   // Ratings for the dishes on this day (only once the day has come).
+  // A meal can be rated once it's been eaten: any earlier day, or today once
+  // its time has come (lunch from noon, dinner from 5).
+  const hourNow = Number(new Intl.DateTimeFormat("en-US", { timeZone: tzFor(session.household), hour: "numeric", hourCycle: "h23" }).format(new Date()));
   const canRate = date <= today;
+  const eaten = (m: "lunch" | "dinner") => date < today || (isToday && hourNow >= (m === "lunch" ? 12 : 17));
   const shownRecipeIds = [dinner, lunch]
     .map((s) => (s?.cook_event_id ? eventById.get(s.cook_event_id)?.recipe_id : undefined))
     .filter((x): x is string => Boolean(x));
@@ -84,12 +88,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const meal = (label: string, slot: typeof dinner) => (
     <MealBlock
       label={label}
+      pickHref={`/week/${weekStart}?pick=${dayName}-${label.toLowerCase()}`}
       slot={slot}
       event={slot?.cook_event_id ? eventById.get(slot.cook_event_id) : undefined}
       recipeBy={recipeBy}
       ingredientsBy={ingredientsBy}
       stepsBy={stepsBy}
-      rate={rate}
+      rate={eaten(label === "Lunch" ? "lunch" : "dinner") ? rate : null}
       lunchServings={lunchServings}
     />
   );
@@ -126,8 +131,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         />
       )}
 
-      {meal("Dinner", dinner)}
       {meal("Lunch", lunch)}
+      {meal("Dinner", dinner)}
 
       <Link href={`/week/${weekStart}`} className="btn mt-6 w-full">
         <Icon name="week" size={18} /> See the whole week
@@ -153,6 +158,7 @@ function Rating({ rate, recipeId }: { rate: RateCtx; recipeId: string }) {
 
 function MealBlock({
   label,
+  pickHref,
   slot,
   event,
   recipeBy,
@@ -162,6 +168,7 @@ function MealBlock({
   lunchServings,
 }: {
   label: string;
+  pickHref: string;
   slot: SlotLike;
   event: EventLike;
   recipeBy: Record<string, Recipe>;
@@ -172,10 +179,13 @@ function MealBlock({
 }) {
   if (!slot?.fill_type) {
     return (
-      <section className="mt-4 rounded-2xl border border-dashed border-rule p-5">
-        <div className="label">{label}</div>
-        <p className="mt-1 text-ink2">Nothing planned</p>
-      </section>
+      <Link href={pickHref} className="mt-4 flex items-center gap-3 rounded-2xl border border-dashed border-rule p-5 transition-colors hover:border-ink2">
+        <span className="min-w-0 flex-1">
+          <span className="label block">{label}</span>
+          <span className="mt-1 block text-ink2">Nothing planned. Pick something</span>
+        </span>
+        <Icon name="plus" className="text-ink2" />
+      </Link>
     );
   }
 

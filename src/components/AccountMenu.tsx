@@ -5,7 +5,7 @@ import { logout } from "@/app/logout/action";
 import { Icon } from "@/components/Icon";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
-export function AccountMenu() {
+export function AccountMenu({ canSignOut = true }: { canSignOut?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -29,12 +29,12 @@ export function AccountMenu() {
       {open && (
         <div className="sheet-backdrop absolute right-0 top-full z-40 mt-1.5 w-48 rounded-2xl border border-rule2 bg-card p-1.5 shadow-[var(--shadow)]">
           <ThemeToggle />
-          <form action={logout}>
+          {canSignOut && <form action={logout}>
             <button className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-rule2">
               <Icon name="signout" className="text-ink2" />
               Sign out
             </button>
-          </form>
+          </form>}
         </div>
       )}
     </div>
