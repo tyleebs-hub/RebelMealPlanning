@@ -58,6 +58,9 @@ export type PlanRecipe = {
   lastMadeAt: string | null; // YYYY-MM-DD of the most recent past cook
 };
 
+// Friday dinner is pizza / movie night for the Lebers. Mom cooks on Fridays.
+export const isPizzaFriday = (ctx: Pick<PlanningContext, "household">) => ctx.household === "leber";
+
 export type PlanningContext = {
   household: string;
   today: string; // household-local date, for "weeks since last made"

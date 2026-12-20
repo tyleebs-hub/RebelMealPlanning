@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { selectCandidates, weeksSince, type PlanningContext, type PlanRecipe, type Protein } from "@/lib/ai/context";
+import { buildSystem, formatGenerateUser } from "@/lib/ai/prompt";
+import { validateWeekPlan } from "@/lib/ai/validate";
 
 let n = 0;
 function recipe(over: Partial<PlanRecipe> = {}): PlanRecipe {
@@ -62,5 +64,20 @@ describe("selectCandidates", () => {
     const lib = proteins.flatMap((p) => Array.from({ length: p === "chicken" ? 80 : 3 }, () => recipe({ protein: p })));
     const got = new Set(selectCandidates(ctx(lib)).map((r) => r.protein));
     for (const p of proteins) expect(got.has(p)).toBe(true);
+  });
+});
+
+describe("Friday dinner", () => {
+  const plan = (id: string) => ({ summary: "s", cooks: [{ recipe_id: id, day: "fri", kind: "dinner", multiplier: 1, rationale: "" }] });
+
+  it("is pizza night for the Lebers and cookable for Mom", () => {
+    const r = recipe();
+    const leber = ctx([r]);
+    const mom = { ...leber, household: "mom" };
+    expect(validateWeekPlan(plan(r.id), leber).ok).toBe(false);
+    expect(validateWeekPlan(plan(r.id), mom).ok).toBe(true);
+    expect(formatGenerateUser(leber)).not.toMatch(/you may fill.*: .*Friday/);
+    expect(formatGenerateUser(mom)).toMatch(/you may fill: .*Friday/);
+    expect(buildSystem(mom)).not.toContain("pizza");
   });
 });

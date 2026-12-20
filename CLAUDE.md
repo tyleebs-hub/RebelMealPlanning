@@ -345,8 +345,9 @@ coverage. Nothing an AI produced becomes a real cook event without a tap.
   close the lunch gap, respecting locked cooks and Friday pizza. Renders as a draft; accept
   all / accept one / regenerate; accepting commits cooks and runs the lunch auto-fill.
 - **Sunday draft** (`/api/cron/daily`, scheduled in `vercel.json`): Sunday around 8pm
-  Pacific, the same planner drafts Monday through Saturday for the Leber household and
-  leaves it waiting on the week view, with a banner on Today and Vote. Monday retries if it
+  Pacific / 9pm Mountain, the same planner drafts Monday through Saturday for each
+  household and leaves it waiting on the week view, with a banner on Today (and Vote).
+  Pizza Friday is a Leber rule only; Mom's Fridays get planned. Monday retries if it
   failed. It's still only a suggestion until accepted. The job runs daily because it also
   keeps Supabase's free tier from pausing. Optional `CRON_SECRET` locks the route to Vercel.
 - **Charity's Swap** (`swapSlot`/`applySwap`): a swap control on filled dinner slots (week

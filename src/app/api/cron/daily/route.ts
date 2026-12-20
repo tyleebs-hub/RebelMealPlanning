@@ -11,10 +11,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 // Who gets a plan waiting for them on Sunday evening.
-const SUNDAY_HOUSEHOLDS = ["leber"];
+const SUNDAY_HOUSEHOLDS = ["leber", "mom"];
 
-// Runs once a day at 04:00 UTC, which is Sunday 8pm Pacific (9pm in summer). See
-// vercel.json. Two jobs:
+// Runs once a day at 04:00 UTC. In winter that's Sunday 8pm Pacific (Leber) and
+// 9pm Mountain (Mom); an hour later in summer. See vercel.json. Two jobs:
 //  1. Touch the database, so Supabase's free tier never sees 7 idle days and
 //     pauses the project.
 //  2. On Sunday evening, draft the week ahead. Monday retries if that failed.

@@ -1,5 +1,5 @@
 import { DAYS, assignLunches, type Coverage, type Day, type LunchSource } from "@/lib/week";
-import type { PlanningContext } from "@/lib/ai/context";
+import { isPizzaFriday, type PlanningContext } from "@/lib/ai/context";
 import type { Validated } from "@/lib/ai/client";
 
 export type Proposal = {
@@ -66,7 +66,7 @@ export function validateWeekPlan(input: unknown, ctx: PlanningContext): Validate
     if (!isDay(c.day)) return { ok: false, error: `Invalid day "${String(c.day)}".` };
     if (c.kind !== "dinner" && c.kind !== "prep") return { ok: false, error: `Invalid kind "${String(c.kind)}".` };
     if (!intInRange(c.multiplier)) return { ok: false, error: "multiplier must be an integer 1-8." };
-    if (c.day === "fri" && c.kind === "dinner") return { ok: false, error: "Friday dinner is pizza night — do not propose a Friday dinner." };
+    if (isPizzaFriday(ctx) && c.day === "fri" && c.kind === "dinner") return { ok: false, error: "Friday dinner is pizza night — do not propose a Friday dinner." };
     proposals.push({
       recipeId: r.id,
       title: r.title,
@@ -102,7 +102,7 @@ export function parseChatMeals(toolInput: unknown, ctx: PlanningContext): ChatMe
   meals.forEach((m0, i) => {
     const m = m0 as Record<string, unknown>;
     if (!isDay(m.day) || (m.meal !== "dinner" && m.meal !== "lunch")) return;
-    if (m.day === "fri" && m.meal === "dinner") return; // pizza night
+    if (isPizzaFriday(ctx) && m.day === "fri" && m.meal === "dinner") return;
     const mult = intInRange(m.multiplier) ? (m.multiplier as number) : 1;
     const rid = typeof m.recipe_id === "string" ? m.recipe_id : undefined;
     const lib = rid ? ctx.libraryById.get(rid) : undefined;

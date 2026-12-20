@@ -1,11 +1,11 @@
 import { DAYS, dayLabel, type Day } from "@/lib/week";
-import { costTier, proteinOf, selectCandidates, weeksSince, type PlanningContext, type PlanRecipe } from "@/lib/ai/context";
+import { costTier, isPizzaFriday, proteinOf, selectCandidates, weeksSince, type PlanningContext, type PlanRecipe } from "@/lib/ai/context";
 import type { ToolDef } from "@/lib/ai/client";
 
 // Who each household cooks for, so the model's suggestions fit the table.
 const HOUSEHOLD_DESC: Record<string, string> = {
   leber: "the Leber family (Tyler, Charity, and 2 young kids) in Southwest Washington",
-  mom: "Mom's household in Southwest Washington (three adults: Mom, Dad, and their adult son — no young kids)",
+  mom: "Mom's household in Utah (three adults: Mom, Dad, and their adult son — no young kids)",
 };
 const householdDesc = (ctx: PlanningContext) => HOUSEHOLD_DESC[ctx.household] ?? "the household";
 
@@ -25,8 +25,7 @@ HOW THE LEDGER WORKS (for your intuition, not for you to compute exactly):
 - Weekly targets: ${targetDinners} dinners and ${targetLunches} lunches (=${targetLunches * lunchServings} lunch portions). Close the lunch gap by raising a dinner's multiplier or adding a dedicated prep/component batch — never by proposing a recipe that doesn't reheat.
 
 STANDING RULES:
-- Friday dinner is pizza / movie night — leave Friday's dinner alone (do not propose a Friday dinner cook).
-- At most 2 "ambitious" meals a week (long active time or lots of hands-on work). Everything else should be ~30 active minutes or less. Watch total active time across the whole week, not just per meal.
+${isPizzaFriday(ctx) ? "- Friday dinner is pizza / movie night: leave Friday's dinner alone (do not propose a Friday dinner cook).\n" : ""}- At most 2 "ambitious" meals a week (long active time or lots of hands-on work). Everything else should be ~30 active minutes or less. Watch total active time across the whole week, not just per meal.
 - Favor overlapping ingredients across cooks and stay budget-conscious (prefer $ and $$ over $$$ when it doesn't hurt variety).
 - Do NOT propose anything cooked in the last 2 weeks. Those recipes have already been removed from the candidate library; recent history is listed only for context.
 - VARY THE PROTEINS across the week. Each recipe is tagged with its protein (chicken, beef, pork, turkey, fish, vegetarian, other). Rotate proteins so the week is a mix — some vegetarian, some chicken, some beef, a little fish. With 5 dinners, do not propose more than 2 that share the same protein (3 only if truly unavoidable), and count the proteins already locked in this week toward that limit. If chicken is already planned twice, do not add more chicken. Spread the proteins even when the week starts blank.
@@ -98,7 +97,7 @@ function proteinBalanceText(ctx: PlanningContext): string {
 
 export function formatGenerateUser(ctx: PlanningContext, isRegenerate = false, skipDays: Day[] = []): string {
   const filled = filledDinnerDays(ctx);
-  const empty = DAYS.filter((d) => d !== "fri" && !filled.has(d) && !skipDays.includes(d));
+  const empty = DAYS.filter((d) => !(isPizzaFriday(ctx) && d === "fri") && !filled.has(d) && !skipDays.includes(d));
   const skipNote = skipDays.length
     ? `\n- Already past, so do not plan or prep on: ${skipDays.map(dayLabel).join(", ")}`
     : "";
@@ -110,7 +109,7 @@ export function formatGenerateUser(ctx: PlanningContext, isRegenerate = false, s
 CURRENT WEEK:
 - Dinners filled: ${ctx.coverage.dinnersFilled}/${ctx.coverage.dinnerTarget}
 - Lunch portions covered: ${ctx.coverage.lunchPortions}/${ctx.coverage.lunchTarget}
-- Empty dinner days you may fill (Friday is excluded — pizza night): ${empty.map(dayLabel).join(", ") || "none"}${skipNote}
+- Empty dinner days you may fill${isPizzaFriday(ctx) ? " (Friday is excluded, pizza night)" : ""}: ${empty.map(dayLabel).join(", ") || "none"}${skipNote}
 - Existing cooks (LOCKED — do not replace, plan around them):
 ${lockedCooksText(ctx)}
 
@@ -158,20 +157,19 @@ Be concise and concrete. When ${cook} mention${cook === "you" ? "" : "s"} ingred
 
 Respect the family rules:
 - Include: red meat, chicken, turkey, fish, shrimp, eggs; real cheese and butter; veg in sides/stir-fries/soups; healthy fats; mostly whole foods; frozen pre-chopped veg is fine.
-- Friday dinner is pizza / movie night — don't plan a Friday dinner.
-- HARD EXCLUDES: large salads as a main, Greek yogurt, cottage cheese, ghee, heavily processed convenience food.${dislikes(ctx)}
+${isPizzaFriday(ctx) ? "- Friday dinner is pizza / movie night, so don't plan a Friday dinner.\n" : ""}- HARD EXCLUDES: large salads as a main, Greek yogurt, cottage cheese, ghee, heavily processed convenience food.${dislikes(ctx)}
 - Weekly targets: ${ctx.cfg.targetDinners} dinners, ${ctx.cfg.targetLunches * ctx.cfg.lunchServings} lunch portions. Only recipes that reheat well should feed lunches.
 
-When you propose specific dinners or lunches that could drop into an open slot, ALSO call the suggest_meals tool with them as structured actions — each with a day (an OPEN slot, never Friday dinner), a meal, and either the exact library recipe_id (if it's an existing recipe) or, for a NEW dish, a short ingredients list, a few steps, and whether it reheats_well. Keep your text reply conversational and readable; the tool is only for the "Add" buttons, so don't describe the tool. Only include meals you'd genuinely recommend — it's fine to call it with fewer meals than you discuss, or not at all for a general question.`;
+When you propose specific dinners or lunches that could drop into an open slot, ALSO call the suggest_meals tool with them as structured actions — each with a day (an OPEN slot${isPizzaFriday(ctx) ? ", never Friday dinner" : ""}), a meal, and either the exact library recipe_id (if it's an existing recipe) or, for a NEW dish, a short ingredients list, a few steps, and whether it reheats_well. Keep your text reply conversational and readable; the tool is only for the "Add" buttons, so don't describe the tool. Only include meals you'd genuinely recommend — it's fine to call it with fewer meals than you discuss, or not at all for a general question.`;
 }
 
 export function formatWeekOpenings(ctx: PlanningContext): string {
   const byKey = new Map(ctx.slots.map((s) => [`${s.day}|${s.meal}`, s]));
-  const emptyDinners = DAYS.filter((d) => d !== "fri" && !byKey.get(`${d}|dinner`)?.fill_type).map(dayLabel);
+  const emptyDinners = DAYS.filter((d) => !(isPizzaFriday(ctx) && d === "fri") && !byKey.get(`${d}|dinner`)?.fill_type).map(dayLabel);
   const emptyLunches = DAYS.filter((d) => !byKey.get(`${d}|lunch`)?.fill_type).map(dayLabel);
   return `THIS WEEK'S STATE:
 - Coverage: ${ctx.coverage.dinnersFilled}/${ctx.coverage.dinnerTarget} dinners, ${ctx.coverage.lunchPortions}/${ctx.coverage.lunchTarget} lunch portions.
-- Open dinner slots (Friday excluded — pizza night): ${emptyDinners.join(", ") || "none"}
+- Open dinner slots${isPizzaFriday(ctx) ? " (Friday excluded, pizza night)" : ""}: ${emptyDinners.join(", ") || "none"}
 - Open lunch slots: ${emptyLunches.join(", ") || "none"}
 - Already planned (leave these be):
 ${lockedCooksText(ctx)}`;
