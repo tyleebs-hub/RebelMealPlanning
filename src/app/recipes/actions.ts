@@ -41,7 +41,7 @@ export async function uploadRecipePhoto(recipeId: string, formData: FormData) {
   const buf = await file.arrayBuffer();
   const { error: upErr } = await sb.storage
     .from(PHOTO_BUCKET)
-    .upload(objectPath, buf, { contentType: "image/jpeg", upsert: false });
+    .upload(objectPath, buf, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
   if (upErr) throw upErr;
 
   await sb.from("recipes").update({ image_path: `${PHOTO_BUCKET}/${objectPath}` }).eq("id", recipeId);

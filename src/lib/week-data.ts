@@ -75,20 +75,24 @@ export type WeekData = {
 
 export async function loadWeek(start: string, householdId: string): Promise<WeekData> {
   const sb = getSupabaseAdmin();
-  const weekId = await weekIdForStart(sb, start, householdId);
+  // The week and everything on it in one trip; this is most of what the app
+  // waits on when it opens.
+  const week = () =>
+    sb.from("weeks").select(`id,cook_events(id,week_id,recipe_id,multiplier,day,kind,recipe:recipes(${RECIPE_COLS})),slots(*)`);
 
-  const [{ data: cookEvents }, { data: slots }] = await Promise.all([
-    sb
-      .from("cook_events")
-      .select(`id,week_id,recipe_id,multiplier,day,kind,recipe:recipes(${RECIPE_COLS})`)
-      .eq("week_id", weekId),
-    sb.from("slots").select("*").eq("week_id", weekId),
-  ]);
+  let { data, error } = await week().eq("household_id", householdId).eq("start_date", start).maybeSingle();
+  if (!data && !error) {
+    // First look at this week: create it, then read it back by id. (Asking the
+    // same question twice in one page load returns the first, empty answer.)
+    const id = await weekIdForStart(sb, start, householdId);
+    ({ data, error } = await week().eq("id", id).maybeSingle());
+  }
+  if (error || !data) throw new Error(`Loading the week failed: ${error?.message ?? "not found"}`);
 
   return {
-    weekId,
-    cookEvents: (cookEvents ?? []) as unknown as CookEvent[],
-    slots: (slots ?? []) as Slot[],
+    weekId: data.id as string,
+    cookEvents: (data.cook_events ?? []) as unknown as CookEvent[],
+    slots: (data.slots ?? []) as unknown as Slot[],
   };
 }
 
@@ -103,16 +107,17 @@ export type SuggestionWithVotes = {
   votes: { who: Who; vote: Vote }[];
 };
 
+// Only reads. Creating a new week is loadWeek's job: when both did it at once,
+// a page could show the week before its Friday default was in.
 export async function loadSuggestions(
   start: string,
   householdId: string,
-): Promise<{ weekId: string; suggestions: SuggestionWithVotes[] }> {
-  const sb = getSupabaseAdmin();
-  const weekId = await weekIdForStart(sb, start, householdId);
-  const { data } = await sb
+): Promise<{ suggestions: SuggestionWithVotes[] }> {
+  const { data } = await getSupabaseAdmin()
     .from("suggestions")
-    .select("id,recipe_id,note,sort_order,recipe:recipes(title,image_path),votes(who,vote)")
-    .eq("week_id", weekId)
+    .select("id,recipe_id,note,sort_order,recipe:recipes(title,image_path),votes(who,vote),week:weeks!inner(id)")
+    .eq("week.household_id", householdId)
+    .eq("week.start_date", start)
     .order("sort_order");
-  return { weekId, suggestions: (data ?? []) as unknown as SuggestionWithVotes[] };
+  return { suggestions: (data ?? []) as unknown as SuggestionWithVotes[] };
 }

@@ -13,6 +13,7 @@ import { hueForRecipe } from "@/lib/hues";
 import { publicImageUrl } from "@/lib/storage";
 
 import { DraftBanner } from "@/components/week/DraftBanner";
+import { loadDraft } from "@/lib/week-draft";
 import { LastWeekReview } from "@/components/week/LastWeekReview";
 import { loadDinnersToRate } from "@/lib/ratings";
 import { Icon } from "@/components/Icon";
@@ -39,11 +40,12 @@ export default async function VotePage({
   const thisWeek = start === weekStartNow;
   const upcoming = start > weekStartNow;
 
-  const [{ suggestions }, { cookEvents, slots }, toReview] = await Promise.all([
+  const [{ suggestions }, { cookEvents, slots }, toReview, draft] = await Promise.all([
     loadSuggestions(start, session.household),
     loadWeek(start, session.household),
     // Charity lands here, not on the week, so last week's question comes to her.
     thisWeek && session.who === "charity" ? loadDinnersToRate(session.household, addDaysIso(start, -7), session.who) : [],
+    thisWeek && me === "tyler" ? loadDraft(session.household, start) : null,
   ]);
 
   const eventById = new Map(cookEvents.map((c) => [c.id, c]));
@@ -109,7 +111,7 @@ export default async function VotePage({
         </div>
       </header>
 
-      {thisWeek && me === "tyler" && <DraftBanner household={session.household} />}
+      {thisWeek && me === "tyler" && <DraftBanner start={start} draft={draft} slots={slots} />}
 
       {toReview.length > 0 && (
         <LastWeekReview

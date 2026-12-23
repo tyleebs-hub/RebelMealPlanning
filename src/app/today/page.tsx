@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { currentSession } from "@/lib/session";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { loadWeek } from "@/lib/week-data";
+import { loadDraft } from "@/lib/week-draft";
 import {
   addDaysIso,
   dateLabelIso,
@@ -40,11 +42,15 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const weekStart = weekStartOf(date);
   const dayName = dayNameOf(date);
 
-  const [{ cookEvents, slots }, { lunchServings }] = await Promise.all([
+  // This is the page the app opens to, so it waits on the database twice at
+  // most: once for the week, once for the day's recipes and ratings.
+  const [{ cookEvents, slots }, { lunchServings }, draft] = await Promise.all([
     loadWeek(weekStart, session.household),
     loadHouseholdConfig(session.household),
-    stampLastMade(session.household, today), // past cooks count as made
+    isToday ? loadDraft(session.household, weekStart) : null,
   ]);
+  // Past cooks count as made. Nothing here shows it, so it runs once the page is out.
+  after(() => stampLastMade(session.household, today));
   const eventById = new Map(cookEvents.map((c) => [c.id, c]));
   const dinner = slots.find((s) => s.day === dayName && s.meal === "dinner");
   const lunch = slots.find((s) => s.day === dayName && s.meal === "lunch");
@@ -58,8 +64,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const shownRecipeIds = [dinner, lunch]
     .map((s) => (s?.cook_event_id ? eventById.get(s.cook_event_id)?.recipe_id : undefined))
     .filter((x): x is string => Boolean(x));
-  const ratings = canRate ? await loadRatings([...new Set(shownRecipeIds)]) : new Map();
-  const rate = canRate ? { who: session.who, ratings } : null;
 
   // Recipes to pull up in full: the dinner cook, plus a lunch that's cooked fresh.
   const cookIds = [dinner, lunch]
@@ -70,7 +74,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const ingredientsBy: Record<string, Ingredient[]> = {};
   const stepsBy: Record<string, Step[]> = {};
   const recipeBy: Record<string, Recipe> = {};
-  if (cookIds.length > 0) {
+  const loadRecipes = async () => {
+    if (cookIds.length === 0) return;
     const sb = getSupabaseAdmin();
     const [{ data: recs }, { data: ings }, { data: steps }] = await Promise.all([
       sb.from("recipes").select("*").in("id", cookIds),
@@ -80,7 +85,12 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     for (const r of (recs ?? []) as Recipe[]) recipeBy[r.id] = r;
     for (const i of (ings ?? []) as Ingredient[]) (ingredientsBy[i.recipe_id] ??= []).push(i);
     for (const s of (steps ?? []) as Step[]) (stepsBy[s.recipe_id] ??= []).push(s);
-  }
+  };
+  const [ratings] = await Promise.all([
+    canRate ? loadRatings([...new Set(shownRecipeIds)]) : new Map<string, RatingEntry[]>(),
+    loadRecipes(),
+  ]);
+  const rate = canRate ? { who: session.who, ratings } : null;
 
   const prev = addDaysIso(date, -1);
   const next = addDaysIso(date, 1);
@@ -115,7 +125,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
       {isToday && (
         <DraftBanner
-          household={session.household}
+          start={weekStart}
+          draft={draft}
+          slots={slots}
           fallback={
             cookEvents.length === 0 && (
               <Link href={`/week/${weekStart}`} className="card mt-4 flex items-center gap-3.5 px-5 py-4 hover:border-go">

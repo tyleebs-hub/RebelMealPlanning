@@ -48,6 +48,12 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // The phone icon opens "/". Send it on from here, close to the phone, instead
+  // of starting the app just to redirect. Same rule as src/app/page.tsx.
+  if (pathname === "/") {
+    return NextResponse.redirect(new URL(who.who === "charity" ? "/vote" : "/today", req.url));
+  }
+
   return NextResponse.next();
 }
 

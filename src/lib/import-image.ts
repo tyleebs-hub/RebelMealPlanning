@@ -64,7 +64,7 @@ export async function importImageFromUrl(
     const objectPath = `${recipeId}-${Date.now()}.${ext}`;
     const { error: upErr } = await sb.storage
       .from(PHOTO_BUCKET)
-      .upload(objectPath, buf, { contentType: ct, upsert: false });
+      .upload(objectPath, buf, { contentType: ct, cacheControl: "31536000", upsert: false });
     if (upErr) return false;
 
     await sb.from("recipes").update({ image_path: `${PHOTO_BUCKET}/${objectPath}` }).eq("id", recipeId);
