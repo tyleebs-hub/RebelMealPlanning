@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Instrument_Sans } from "next/font/google";
 import "./globals.css";
 import { AppHeader } from "@/components/AppHeader";
+import { FastLaunch } from "@/components/FastLaunch";
 
 const display = Bricolage_Grotesque({
   weight: ["700"],
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: noFlash }} />
         <AppHeader />
         {children}
+        <FastLaunch />
       </body>
     </html>
   );

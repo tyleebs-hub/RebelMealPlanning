@@ -163,7 +163,7 @@ function Rating({ rate, recipeId }: { rate: RateCtx; recipeId: string }) {
   const mine = entries.find((e) => e.who === rate.who)?.stars ?? null;
   return (
     <div className="mt-3 border-t border-rule2 pt-3">
-      <StarRating recipeId={recipeId} mine={mine} others={entries.filter((e) => e.who !== rate.who)} />
+      <StarRating key={`${recipeId}-${mine}`} recipeId={recipeId} mine={mine} others={entries.filter((e) => e.who !== rate.who)} />
     </div>
   );
 }
@@ -258,14 +258,14 @@ function MealBlock({
         {ings.length > 0 && (
           <div className="mt-7">
             <h3 className="section-title">Ingredients</h3>
-            <ScaledIngredients ingredients={ings} baseServings={recipe?.base_servings} initial={event?.multiplier ?? 1} />
+            <ScaledIngredients key={`${event?.recipe_id}-${event?.multiplier}`} ingredients={ings} baseServings={recipe?.base_servings} initial={event?.multiplier ?? 1} />
           </div>
         )}
 
         {steps.length > 0 && (
           <div className="mt-7">
             <h3 className="section-title">Steps</h3>
-            <StepList steps={steps.map((s) => s.body ?? "")} />
+            <StepList key={event?.recipe_id} steps={steps.map((s) => s.body ?? "")} />
           </div>
         )}
       </div>

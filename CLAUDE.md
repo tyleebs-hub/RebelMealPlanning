@@ -185,6 +185,16 @@ scoping needs no id lookup.
   (`/week/<start>?pick=<day>-<meal>`).
   Today points to the week when there is a suggested plan waiting or nothing planned yet.
 
+## Opening from the Home Screen
+
+The phone answers a fresh launch itself (`public/sw.js`, with `src/components/FastLaunch.tsx`
+as the page's half), so the icon never opens on a black screen. If the phone saved Today
+earlier the same day it shows that copy, then refreshes it in place; otherwise it shows
+placeholder boxes while the real page loads. A copy from another day is never shown, and
+signing out deletes it. Phones and tablets only, production builds only. Charity's phone
+gets the placeholder, since her home is Vote. To turn it off, replace `sw.js` with one that
+unregisters itself; deleting the file leaves the old one running on phones.
+
 ## Schema
 
 ```sql
