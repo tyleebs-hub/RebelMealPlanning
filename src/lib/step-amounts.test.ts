@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planStepsDetailed, type AmountIngredient, type StepSeg } from "./step-amounts";
 import { fmtQty, parseQty, unitFor } from "./qty";
+import { ingredientLine } from "./ingredient-line";
 
 const ing = (qty: number | null, unit: string, item: string, raw_text?: string): AmountIngredient => ({ qty, unit, item, raw_text });
 
@@ -139,5 +140,41 @@ describe("amount helpers", () => {
     expect(unitFor("cup", 2)).toBe("cups");
     expect(unitFor("cups", 1)).toBe("cup");
     expect(unitFor("tbsp", 3)).toBe("tbsp");
+  });
+});
+
+describe("every amount on an ingredient line follows the batch", () => {
+  const line = (raw: string, m = 2) => ingredientLine({ qty: null, unit: null, item: raw, raw_text: raw }, m);
+  it("scales lines the import never split", () => {
+    expect(line("250ml buttermilk")).toBe("500ml buttermilk");
+    expect(line("60g butter, melted & cooled (or vegetable oil)")).toBe("120g butter, melted & cooled (or vegetable oil)");
+    expect(line("250g (2 cups) all-purpose flour")).toBe("500g (4 cups) all-purpose flour");
+    expect(line("150g/ 5oz bacon , chopped")).toBe("300g/ 10oz bacon , chopped");
+    expect(line("3–4 cups (360–480g) confectioners’ sugar")).toBe("6–8 cups (720–960g) confectioners’ sugar");
+    expect(line("2–3 cloves garlic, minced")).toBe("4–6 cloves garlic, minced");
+    expect(line("22–24 Andes chocolate mints, unwrapped")).toBe("44–48 Andes chocolate mints, unwrapped");
+    expect(line("-1/2 tsp garlic + onion powder")).toBe("-1 tsp garlic + onion powder");
+    expect(line("optional: 1/4 cup (63g) creamy peanut butter, melted")).toBe("optional: ½ cup (126g) creamy peanut butter, melted");
+    expect(line("1-1/2 cups 2% milk")).toBe("3 cups 2% milk");
+    expect(line("250ml buttermilk", 1)).toBe("250ml buttermilk");
+  });
+  it("counts packages instead of changing their size", () => {
+    expect(line("14-ounce (396g) can sweetened condensed milk")).toBe("2 × 14-ounce (396g) can sweetened condensed milk");
+    expect(line("two 4-ounce semi-sweet chocolate bars (113g each), chopped")).toBe("4 × 4-ounce semi-sweet chocolate bars (113g each), chopped");
+    expect(line("7-UP")).toBe("7-UP");
+    expect(line("6. Pretzel sticks")).toBe("6. Pretzel sticks");
+    expect(line('9" pie crust, baked & cooled')).toBe('9" pie crust, baked & cooled');
+  });
+  it("scales the other amounts on a line that was split", () => {
+    expect(ingredientLine(ing(250, "g", "(2 cups) all-purpose flour"), 2)).toBe("500 g (4 cups) all-purpose flour");
+    expect(ingredientLine(ing(8, "", "to 10 sprigs fresh thyme"), 2)).toBe("16 to 20 sprigs fresh thyme");
+    expect(ingredientLine(ing(1, "", "(15 ounce) can pinto beans, drained"), 2)).toBe("2 (15 ounce) can pinto beans, drained");
+    expect(ingredientLine(ing(4, "", "salmon filets (6 oz each)"), 2)).toBe("8 salmon filets (6 oz each)");
+    expect(ingredientLine(ing(0.33, "cup", "fresh lemon juice (about 2 lemons)"), 3)).toBe("1 cup fresh lemon juice (about 6 lemons)");
+    expect(ingredientLine({ qty: 1.5, unit: "cups", item: "flour", raw_text: "1 1/2 cups (188g) flour" }, 2)).toBe("3 cups flour (376g)");
+  });
+  it("shows those amounts in the steps", () => {
+    const list = [{ qty: null, unit: null, item: "250ml buttermilk", raw_text: "250ml buttermilk" }, { qty: null, unit: null, item: "125g plain flour", raw_text: "125g plain flour" }];
+    expect(read(["Whisk the buttermilk, then add the flour."], list, 2)[0]).toBe("Whisk [500 ml] buttermilk, then add [250 g] flour.");
   });
 });

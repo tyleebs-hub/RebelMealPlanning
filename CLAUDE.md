@@ -211,6 +211,11 @@ what ties the ingredient list's batch picker to the steps. The rules, all covere
 
 About 93% of amounts in the library land in a step; the rest are the last two cases.
 
+Every amount on an ingredient line follows the batch, not only the first one
+(`ingredientLine` in `src/lib/ingredient-line.ts`): "250g (2 cups) flour", ranges, and
+lines the import never split into amount and name ("250ml buttermilk"), which the steps
+read too. A package size is counted, not resized: "14-ounce can" becomes "2 × 14-ounce can".
+
 **The cooking screen** (`/cook`, `src/components/cook/`). "Start cooking" on a recipe, or
 on a dinner on Today, puts it on the cooking screen. Up to three can be going. One recipe
 fills the screen; the others are large colored buttons along the bottom, each showing
@@ -219,6 +224,9 @@ switching recipes comes back to that step. "Leave" keeps everything going; a rec
 comes off with "Finish this recipe", which can be undone for a few seconds. On every other
 page a button above the tabs ("Cooking: Chili, step 3 of 6") leads back. The screen stays
 awake while it's open.
+
+A recipe nobody has touched for 6 hours comes off by itself (`STALE_MS`). Starting it,
+opening it, moving a step or changing the batch counts as touching it.
 
 What's going is kept on that phone only (`src/lib/cooking.ts`, in the browser's storage),
 with a copy of those recipes so the screen opens without waiting. Charity's phone doesn't

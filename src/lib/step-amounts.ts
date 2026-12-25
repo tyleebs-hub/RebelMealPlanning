@@ -6,6 +6,7 @@
 // numbers that the page multiplies by the batch size as it draws them.
 
 import { STRIP, singular } from "@/lib/ingredient-canon";
+import { leadAmount } from "@/lib/ingredient-line";
 import { parseQty } from "@/lib/qty";
 
 export type AmountIngredient = { qty: number | null; unit: string | null; item: string; raw_text?: string | null };
@@ -144,10 +145,12 @@ export function planSteps(steps: string[], ingredients: AmountIngredient[]): Ste
 
 // Ingredients with an amount that no step ended up showing.
 export function unplaced(ingredients: AmountIngredient[], placed: Set<number>): number[] {
-  return ingredients.map((_, i) => i).filter((i) => !placed.has(i) && ingredients[i].qty != null && !isHeadingItem(ingredients[i]));
+  return ingredients.map((_, i) => i).filter((i) => !placed.has(i) && leadAmount(ingredients[i]).qty != null && !isHeadingItem(ingredients[i]));
 }
 
 export function planStepsDetailed(steps: string[], ingredients: AmountIngredient[]): { plans: StepPlan[]; placed: Set<number> } {
+  // lines the import never split ("250ml buttermilk") still have an amount to show
+  ingredients = ingredients.map(leadAmount);
   const names: Name[] = [];
   ingredients.forEach((ing, idx) => {
     if (isHeadingItem(ing)) return;
