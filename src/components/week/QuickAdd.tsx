@@ -15,7 +15,7 @@ export function QuickAddButton({
   recipeId: string;
   recipeTitle: string;
   tz: string; // household timezone, so "this week" matches the rest of the app
-  variant?: "tile" | "full";
+  variant?: "tile" | "full" | "plain"; // plain: a full button that isn't the page's main one
 }) {
   const [open, setOpen] = useState(false);
   const thisWeek = weekStartOfToday(tz);
@@ -28,8 +28,8 @@ export function QuickAddButton({
 
   return (
     <>
-      {variant === "full" ? (
-        <button type="button" onClick={openSheet} className="btn btn-primary">
+      {variant !== "tile" ? (
+        <button type="button" onClick={openSheet} className={variant === "full" ? "btn btn-primary" : "btn"}>
           <Icon name="plus" size={18} /> Add to a week
         </button>
       ) : (

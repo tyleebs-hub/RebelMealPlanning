@@ -7,6 +7,8 @@ import { ScaledIngredients } from "@/components/ScaledIngredients";
 import { publicImageUrl } from "@/lib/storage";
 import { hueForRecipe } from "@/lib/hues";
 import { StepList } from "@/components/StepList";
+import { BatchScope } from "@/components/Batch";
+import type { Ingredient } from "@/lib/types";
 import { Sheet } from "@/components/Sheet";
 import { TimeLine } from "@/components/recipe-meta";
 import { dateLabelIso } from "@/lib/week";
@@ -100,12 +102,14 @@ export function RecipePreviewSheet({
             {r.last_made_at && <Badge>Last made {dateLabelIso(r.last_made_at)}</Badge>}
           </div>
 
-          {data.ingredients.length > 0 && (
-            <Section title="Ingredients">
-              <ScaledIngredients ingredients={data.ingredients} baseServings={r.base_servings} initial={mult} />
-            </Section>
-          )}
-          <Steps steps={data.steps} />
+          <BatchScope key={`${r.id}-${mult}`} initial={mult}>
+            {data.ingredients.length > 0 && (
+              <Section title="Ingredients">
+                <ScaledIngredients ingredients={data.ingredients} baseServings={r.base_servings} initial={mult} />
+              </Section>
+            )}
+            <Steps steps={data.steps} ingredients={data.ingredients} />
+          </BatchScope>
 
           <a
             href={`/recipes/${r.id}`}
@@ -150,11 +154,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Steps({ steps }: { steps: string[] }) {
+function Steps({ steps, ingredients }: { steps: string[]; ingredients?: Ingredient[] }) {
   if (!steps.length) return null;
   return (
     <Section title="Steps">
-      <StepList steps={steps} />
+      <StepList steps={steps} ingredients={ingredients} />
     </Section>
   );
 }

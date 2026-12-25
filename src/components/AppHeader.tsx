@@ -4,6 +4,7 @@ import { isAuthConfigured } from "@/lib/auth";
 import { currentSession } from "@/lib/session";
 import { DesktopNav, TabBar, type NavItem } from "@/components/AppNav";
 import { AccountMenu } from "@/components/AccountMenu";
+import { CookingReturn, HideWhenCooking } from "@/components/cook/CookingChrome";
 
 // Wordmark per household. Voting is Leber-only (see CLAUDE.md > Households).
 const WORDMARK: Record<string, string> = {
@@ -30,6 +31,7 @@ export async function AppHeader() {
 
   return (
     <>
+    <HideWhenCooking>
       <header className="sticky top-0 z-30 border-b border-rule2 bg-[color-mix(in_srgb,var(--paper)_88%,transparent)] pt-[env(safe-area-inset-top)] backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">
           <Link href="/" className="flex items-center gap-2.5" aria-label={`${wordmark}, home`}>
@@ -47,6 +49,8 @@ export async function AppHeader() {
         </div>
       </header>
       <TabBar items={items} />
+    </HideWhenCooking>
+    <CookingReturn />
     </>
   );
 }

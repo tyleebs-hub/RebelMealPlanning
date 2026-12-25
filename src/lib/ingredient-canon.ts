@@ -4,7 +4,7 @@
 // plurals, and synonyms; keeps meaningful identity (chicken breast vs thigh,
 // brown vs powdered sugar, onion colors stay distinct).
 
-const STRIP = new Set(
+export const STRIP = new Set(
   ("diced chopped minced sliced slivered grated shredded crushed mashed melted softened cubed halved quartered peeled cored seeded deseeded pitted rinsed drained cooked uncooked beaten whisked sifted packed loosely firmly tightly chilled warmed thawed boneless skinless trimmed cleaned finely coarsely thinly roughly freshly fresh large small medium jumbo ripe overripe room temperature divided optional garnish plus more needed taste to about approximately around well lightly very quality preferably homemade prepared cut into pieces piece each cold warm hot cool roasted toasted cooled level leveled spooned degrees juiced squeezed crumbled shaved zested grilled steamed drizzled unbleached").split(" "),
 );
 
@@ -33,7 +33,7 @@ const KEEP_PLURAL = new Set("molasses hummus asparagus couscous swiss brussels g
 // Only these "-ves" plurals become "-f"; others just drop the s (cloves, olives).
 const VES_TO_F = new Set("leaves halves loaves knives shelves".split(" "));
 
-function singular(w: string): string {
+export function singular(w: string): string {
   if (KEEP_PLURAL.has(w) || w.endsWith("ss")) return w;
   if (w.endsWith("ies") && w.length > 4) return w.slice(0, -3) + "y";
   if (w.endsWith("oes") && w.length > 4) return w.slice(0, -2);

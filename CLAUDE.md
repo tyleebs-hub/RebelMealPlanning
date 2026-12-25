@@ -185,6 +185,47 @@ scoping needs no id lookup.
   (`/week/<start>?pick=<day>-<meal>`).
   Today points to the week when there is a suggested plan waiting or nothing planned yet.
 
+## Cooking
+
+Two things make a recipe readable at the stove without scrolling between the ingredient
+list and the steps.
+
+**Amounts in the steps.** Every step shows the amount of each ingredient it uses, in bold,
+at the batch size being read ("Add 1 tbsp olive oil, 2 garlic cloves"). Change the batch
+and the steps change with the list. Nothing is stored: `planSteps` in
+`src/lib/step-amounts.ts` works it out from the recipe's own text each time, so every
+recipe has it, including ones added later. `BatchScope` (`src/components/Batch.tsx`) is
+what ties the ingredient list's batch picker to the steps. The rules, all covered in
+`step-amounts.test.ts`:
+
+- An amount shows the first time a step names the ingredient. Later mentions stay plain,
+  except an ingredient marked "divided", which shows its total at "the remaining butter".
+- A number the step already gives ("cream 1/2 cup butter") is scaled in place.
+- Times, temperatures, pan sizes and per-piece amounts ("1 tablespoon at a time") are
+  never scaled.
+- "Half of the dill" keeps its wording and adds the whole amount in brackets.
+- A step that says "combine all ingredients" or "whisk the dressing ingredients" lists
+  the ones no step named underneath it.
+- Amounts no step could place are listed above the steps as "Not named in a step".
+- The Paprika share (JSON-LD) still sends the steps exactly as written.
+
+About 93% of amounts in the library land in a step; the rest are the last two cases.
+
+**The cooking screen** (`/cook`, `src/components/cook/`). "Start cooking" on a recipe, or
+on a dinner on Today, puts it on the cooking screen. Up to three can be going. One recipe
+fills the screen; the others are large colored buttons along the bottom, each showing
+the step it's on. Tapping a step marks it as the one being worked on, "Next" moves on, and
+switching recipes comes back to that step. "Leave" keeps everything going; a recipe only
+comes off with "Finish this recipe", which can be undone for a few seconds. On every other
+page a button above the tabs ("Cooking: Chili, step 3 of 6") leads back. The screen stays
+awake while it's open.
+
+What's going is kept on that phone only (`src/lib/cooking.ts`, in the browser's storage),
+with a copy of those recipes so the screen opens without waiting. Charity's phone doesn't
+see what Tyler is cooking. Signing out clears it. This layout was picked from four mocked
+ideas by three independent reviews; the others were a strip of chips on every page, one
+long page of all the recipes, and a card per recipe showing only its current step.
+
 ## Opening from the Home Screen
 
 The phone answers a fresh launch itself (`public/sw.js`, with `src/components/FastLaunch.tsx`

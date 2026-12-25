@@ -17,6 +17,8 @@ import { ScaledIngredients } from "@/components/ScaledIngredients";
 import { currentSession } from "@/lib/session";
 import { StarRating } from "@/components/StarRating";
 import { StepList } from "@/components/StepList";
+import { BatchScope } from "@/components/Batch";
+import { StartCooking } from "@/components/cook/StartCooking";
 import { LibraryBackLink } from "@/components/LibraryBackLink";
 import { loadRatings } from "@/lib/ratings";
 import { dateLabelIso, tzFor } from "@/lib/week";
@@ -92,6 +94,7 @@ export default async function RecipeDetailPage({
         <DishArt imageUrl={imageUrl} title={r.title} hue={hueForRecipe(r.id)} mealTypes={r.meal_types} tall />
       </div>
 
+      <BatchScope>
       <header className="mt-5">
         <h1 className="page-title">{r.title}</h1>
         <div className="mt-2">
@@ -109,7 +112,8 @@ export default async function RecipeDetailPage({
           )}
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <QuickAddButton recipeId={r.id} recipeTitle={r.title} tz={tzFor(household)} variant="full" />
+          {stps.length > 0 && <StartCooking recipeId={r.id} title={r.title} />}
+          <QuickAddButton recipeId={r.id} recipeTitle={r.title} tz={tzFor(household)} variant={stps.length > 0 ? "plain" : "full"} />
           <Link href={`/recipes/${r.id}/edit`} className="btn">Edit</Link>
         </div>
         <div className="mt-5 flex flex-col gap-3">
@@ -146,9 +150,10 @@ export default async function RecipeDetailPage({
         {stps.length === 0 ? (
           <p className="mt-2 text-ink2">No steps listed.</p>
         ) : (
-          <StepList steps={stps.map((s) => s.body ?? "")} />
+          <StepList steps={stps.map((s) => s.body ?? "")} ingredients={ings} />
         )}
       </section>
+      </BatchScope>
 
       <div className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
         <PhotoUpload recipeId={r.id} hasPhoto={!!imageUrl} />

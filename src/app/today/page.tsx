@@ -23,6 +23,8 @@ import { TimeLine } from "@/components/recipe-meta";
 import { DraftBanner } from "@/components/week/DraftBanner";
 import { Icon } from "@/components/Icon";
 import { StepList } from "@/components/StepList";
+import { BatchScope } from "@/components/Batch";
+import { StartCooking } from "@/components/cook/StartCooking";
 import { StarRating } from "@/components/StarRating";
 import { loadRatings, type RatingEntry } from "@/lib/ratings";
 import { stampLastMade } from "@/lib/last-made";
@@ -255,19 +257,27 @@ function MealBlock({
         )}
         {event && <Rating rate={rate} recipeId={event.recipe_id} />}
 
+        <BatchScope key={`${event?.recipe_id}-${event?.multiplier}`} initial={event?.multiplier ?? 1}>
+        {event && steps.length > 0 && (
+          <div className="mt-4">
+            <StartCooking recipeId={event.recipe_id} title={title} initial={event.multiplier} className="btn btn-primary w-full !min-h-12" />
+          </div>
+        )}
+
         {ings.length > 0 && (
           <div className="mt-7">
             <h3 className="section-title">Ingredients</h3>
-            <ScaledIngredients key={`${event?.recipe_id}-${event?.multiplier}`} ingredients={ings} baseServings={recipe?.base_servings} initial={event?.multiplier ?? 1} />
+            <ScaledIngredients ingredients={ings} baseServings={recipe?.base_servings} initial={event?.multiplier ?? 1} />
           </div>
         )}
 
         {steps.length > 0 && (
           <div className="mt-7">
             <h3 className="section-title">Steps</h3>
-            <StepList key={event?.recipe_id} steps={steps.map((s) => s.body ?? "")} />
+            <StepList steps={steps.map((s) => s.body ?? "")} ingredients={ings} />
           </div>
         )}
+        </BatchScope>
       </div>
     </section>
   );
