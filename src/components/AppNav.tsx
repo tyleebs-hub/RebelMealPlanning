@@ -7,7 +7,7 @@ import { Icon } from "@/components/Icon";
 export type NavItem = { key: "today" | "week" | "recipes" | "grocery" | "vote"; href: string; label: string };
 
 function activeKey(path: string): NavItem["key"] | null {
-  if (path.endsWith("/grocery")) return "grocery";
+  if (path.endsWith("/grocery") || path.startsWith("/shop/")) return "grocery";
   for (const k of ["today", "week", "recipes", "vote"] as const) {
     if (path === `/${k}` || path.startsWith(`/${k}/`)) return k;
   }

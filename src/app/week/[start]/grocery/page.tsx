@@ -71,6 +71,16 @@ export default async function GroceryPage({ params }: { params: Promise<{ start:
         </div>
       </header>
 
+      {household === "leber" && events.length > 0 && (
+        <Link href={`/shop/${start}`} className="card mt-4 flex items-center justify-between gap-3 px-4 py-3">
+          <span>
+            <span className="block font-semibold">Order it instead</span>
+            <span className="block text-sm text-ink2">Put this list in your Fred Meyer or Walmart cart.</span>
+          </span>
+          <Icon name="right" size={18} className="shrink-0 text-ink2" />
+        </Link>
+      )}
+
       {events.length === 0 ? (
         <div className="card mt-4 p-6 text-center">
           <p className="font-medium">Nothing to shop for yet</p>
