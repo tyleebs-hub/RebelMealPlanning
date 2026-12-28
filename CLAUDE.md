@@ -394,6 +394,45 @@ fold away when done. The aisle is inferred from the item name first (`src/lib/ai
 falling back to the stored `aisle`. Price inputs are hidden behind "Edit prices"; the
 estimated total always shows.
 
+## Shopping
+
+Leber household only (`/shop/<week start>`, linked from Groceries as "Order it instead").
+It turns the week's grocery list into store products and puts them in a store's cart.
+**It never buys anything**: checkout, the pickup time and payment happen at the store.
+Code is in `src/lib/shop/`, `src/app/shop/`, `src/components/shop/`, `src/app/api/kroger/`.
+
+- **Fred Meyer** goes through Kroger's public API (`kroger.ts`): product search with the
+  chosen store's prices, and add-to-cart for the signed-in shopper. The cart is add-only
+  and can't be read back, and there is no order history. Needs `KROGER_CLIENT_ID` and
+  `KROGER_CLIENT_SECRET` (optional `KROGER_REDIRECT_URI`, `KROGER_LOCATION_ID`); the
+  shopper's tokens are JSON in `app_settings` (`kroger_auth`), server-only. Until the keys
+  are set, that tab is a **practice store** (`sample-catalog.ts`, made-up products) that
+  sends nothing anywhere and keeps its own history.
+- **Walmart** has no cart or search for apps. Each thing is set up once by pasting its
+  Walmart product link; after that one link (`walmartCartUrl`) adds them all.
+- **What goes in the cart.** Everything the meals need except pantry staples, lines
+  checked off the grocery list, things usually left off, and a spoonful or two from the
+  pantry shelf. Those sit under "Left out: probably in your kitchen", one tap to add.
+  Extras typed by hand ("milk, eggs") and the "I already have this" choices are shared by
+  both store tabs; products and counts are each store's own. Drafts live on the phone.
+- **Which product.** `searchTerm` cleans the list line ("Few tbsp nutritional yeast" to
+  "nutritional yeast"), the store searches, `choose` re-ranks so "rice" isn't rice vinegar.
+  **Your usual** is a product picked by hand, or bought two weeks running; a guess sent
+  once isn't one, and never replaces one.
+- **How many.** `howMany` in `packs.ts`: package math where sizes are known, one bunch,
+  one head for a few cloves, half pounds by weight. Two lines that land on the same
+  product share one package ("Same ... One covers both").
+- **Sending twice.** `sent.ts` keeps what was put in each store's cart per week (product
+  and count, in `app_settings` under `shop_sent`). The server works out what's new from
+  that record, so a second tap or a second phone sends only the difference. Things taken
+  off after sending are listed as still in the store's cart, since the app can't remove.
+- **What it learns** (`memory.ts`, `shop_memory`): usuals per store, what the shopper says
+  they already have (once a week at most), and hand-added extras with their buying rhythm,
+  offered back as "You often get these too". Keyed by what a thing is, not its unit.
+
+No schema changes: all of it is JSON in `app_settings`. Kroger's terms rule out comparing
+its prices against another store's, so the two tabs never show prices side by side.
+
 ## Cost
 
 Costs are ingredient-driven and reused. A per-household `ingredient_prices` catalog stores

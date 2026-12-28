@@ -58,10 +58,26 @@ describe("more messy lines", () => {
   it("keeps the kind of thing when a line offers two", () => {
     expect(searchTerm("Chicken or vegetable broth")).toBe("chicken broth");
     expect(searchTerm("2 lb. russet potatoes")).toBe("russet potatoes");
-    expect(searchTerm("3 oz portions of Ramen")).toBe("ramen");
+    expect(searchTerm("3 oz portions of Ramen")).toBe("ramen noodles");
     expect(searchTerm("A handful of baby spinach")).toBe("baby spinach");
     expect(searchTerm("Fresh thyme leaves")).toBe("fresh thyme");
     expect(searchTerm("Slices of beef")).toBe("beef");
     expect(searchTerm("90% lean ground beef")).toBe("90% lean ground beef");
+  });
+});
+
+describe("short names don't win by accident", () => {
+  const pick = (term: string, names: string[]) => choose(term, names.map((n, i) => ({ id: String(i), name: n }))).pick?.name;
+  it("picks the thing, not something made with it", () => {
+    expect(pick("rice", ["Rice Vinegar", "Long Grain White Rice"])).toBe("Long Grain White Rice");
+    expect(pick("flour", ["Flour Tortillas", "All-Purpose Flour"])).toBe("All-Purpose Flour");
+    expect(pick("butter", ["Butter Lettuce", "Salted Butter"])).toBe("Salted Butter");
+    expect(pick("eggs", ["Egg Noodles", "Large Eggs"])).toBe("Large Eggs");
+    expect(pick("baby spinach", ["Frozen Spinach", "Baby Spinach"])).toBe("Baby Spinach");
+  });
+  it("keeps the kind across a plus", () => {
+    expect(searchTerm("garlic + onion powder")).toBe("garlic powder");
+    expect(searchTerm("Salt + pepper")).toBe("salt");
+    expect(searchTerm("Shredded cheddar cheese")).toBe("shredded cheddar cheese");
   });
 });

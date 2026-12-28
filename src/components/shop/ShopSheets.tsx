@@ -119,8 +119,9 @@ export function ProductSheet({
 
 // The last step: say plainly what happens, then send.
 export function SendSheet({
-  store, canSend, start, how, setHow, count, again, total, missing, send, onClose,
+  store, canSend, start, how, setHow, count, again, total, missing, rounded, send, onClose,
 }: {
+  rounded?: boolean;
   store: StoreId;
   canSend: boolean;
   start: string;
@@ -129,7 +130,7 @@ export function SendSheet({
   count: number;
   again: boolean;
   total: number;
-  missing: number;
+  missing: string[];
   send: () => Promise<SendResult>;
   onClose: () => void;
 }) {
@@ -158,8 +159,8 @@ export function SendSheet({
           </p>
           <p className="mt-1.5 text-ink2">
             {sample
-              ? "Nothing was sent, since this is the practice store. What you picked is remembered, so next week starts from your usuals."
-              : "Nothing is ordered yet. Pick your time, look the cart over and pay at Fred Meyer. What you picked is remembered for next week."}
+              ? "Nothing was sent, since this is the practice store. Products you chose yourself are remembered as your usuals."
+              : "Nothing is ordered yet. Pick your time, look the cart over and pay at Fred Meyer. Products you chose yourself are remembered as your usuals."}
           </p>
         </div>
       </Sheet>
@@ -168,7 +169,7 @@ export function SendSheet({
 
   return (
     <Sheet
-      title={again ? "Add the new items" : `Add to your ${NAME[store]} cart`}
+      title={again ? "Send the changes" : `Add to your ${NAME[store]} cart`}
       onClose={onClose}
       footer={
         canSend ? (
@@ -197,7 +198,9 @@ export function SendSheet({
         <ul className="space-y-2 text-[0.9375rem] text-ink2">
           <li className="flex gap-2.5"><Icon name="check" size={18} className="mt-0.5 shrink-0 text-go" /><span>{sample ? "Practice only: nothing leaves the app." : "This only fills your cart. You check out and pay at Fred Meyer."}</span></li>
           {!sample && <li className="flex gap-2.5"><Icon name="check" size={18} className="mt-0.5 shrink-0 text-go" /><span>They go on top of anything already in your cart. Take things out at Fred Meyer, not here.</span></li>}
-          {missing > 0 && <li className="flex gap-2.5"><Icon name="search" size={18} className="mt-0.5 shrink-0 text-[var(--amber)]" /><span>{missing} {missing === 1 ? "thing has" : "things have"} no product picked and won&apos;t be added.</span></li>}
+          {!again && <li className="flex gap-2.5"><Icon name="check" size={18} className="mt-0.5 shrink-0 text-go" /><span>The total is for whole packages, so it runs higher than the grocery list&apos;s estimate, which counts only what the recipes use.</span></li>}
+          {rounded && <li className="flex gap-2.5"><Icon name="check" size={18} className="mt-0.5 shrink-0 text-go" /><span>Things sold by weight go in as whole numbers. Adjust the weight at Fred Meyer if you want less.</span></li>}
+          {missing.length > 0 && <li className="flex gap-2.5"><Icon name="search" size={18} className="mt-0.5 shrink-0 text-[var(--amber)]" /><span>Not found, so not added: <span className="font-medium text-ink">{missing.slice(0, 6).join(", ")}{missing.length > 6 ? ` and ${missing.length - 6} more` : ""}</span>.</span></li>}
         </ul>
         {result && !result.ok && <p className="rounded-xl bg-amber-soft px-4 py-3 text-sm text-[var(--amber-text)]" role="alert">{result.message}{result.signin && <> <a className="font-semibold underline" href={signin}>Sign in</a></>}</p>}
       </div>

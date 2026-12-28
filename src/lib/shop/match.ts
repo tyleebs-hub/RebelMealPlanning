@@ -3,10 +3,10 @@
 
 import type { Product } from "./types";
 
-const STOP = new Set("a an and or of the for with in fresh large small medium whole raw organic boneless skinless extra virgin ripe heirloom lean thin thick cut".split(" "));
+const STOP = new Set("a an and or of the for with in fresh large small medium whole raw organic boneless skinless extra virgin ripe heirloom lean thin thick cut low sodium reduced full fat free wedge wedges".split(" "));
 // A word that makes it a different thing unless the list asked for it.
 const CHANGES = new Set(
-  "broth stock bouillon jerky gravy powder powdered sauce paste juice seasoning mix soup chips rings frozen dried dehydrated canned pickled flakes salt oil extract flavored flavor dip dressing spread snack snacks crackers cereal bar bars candy drink soda tea kit meal dinner pizza baby pet dog cat seeds plant".split(" "),
+  "vinegar tortilla tortillas noodle noodles lettuce breaded wine cake cookie cookies muffin pie butter milk cream cheese yogurt water starch syrup broth stock bouillon jerky gravy powder powdered sauce paste juice seasoning mix soup chips rings frozen dehydrated canned pickled flakes salt oil extract flavored flavor dip dressing spread snack snacks crackers cereal bar bars candy drink soda tea kit meal dinner pizza pet dog cat seeds plant".split(" "),
 );
 
 const stem = (w: string) => (w.length > 3 && /(?:ches|shes|sses|xes)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("ies") ? w.slice(0, -3) + "y" : w.length > 3 && w.endsWith("oes") ? w.slice(0, -2) : w.length > 2 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
@@ -18,15 +18,15 @@ export const words = (s: string) => s.toLowerCase().replace(/[’']/g, "").split
 const VAGUE = /^(?:a\s+)?(?:few|couple|handful|pinch|dash|splash|some|bit|drizzle|knob|about)\b(?:\s+(?:tbsps?|tsps?|tablespoons?|teaspoons?|cups?))?(?:\s+of)?\s+/;
 // "2 lb. russet potatoes", "3 oz portions of ramen": an amount the import left in the name
 const LEAD = /^[\d\s./½¼¾⅓⅔-]+(?:(?:lbs?|pounds?|oz|ounces?|g|kg|ml|cups?|tbsps?|tsps?|cans?|slices?|portions?|pieces?|cloves?|sprigs?|bunch(?:es)?)\b\.?)?(?:\s+(?:slices?|portions?|pieces?))?(?:\s+of)?\s+/;
-const PREP = /\b(?:soaked|chopped|minced|diced|sliced|grated|shredded|crushed|peeled|trimmed|rinsed|drained|melted|softened|cooked|soft-boiled|hard-boiled|boiled|toasted|canned|leaves|each|to taste|for serving|for garnish|optional)\b/g;
-const SAME: [RegExp, string][] = [[/\bfresh coriander\b|\bcoriander leaves\b/, "cilantro"], [/\bscallions?\b/, "green onions"], [/^stock$/, "chicken broth"], [/\bfilet\b/, "fillet"], [/\bcapsicum\b/, "bell pepper"], [/^slices? of /, ""], [/^eggs?$/, "eggs"]];
+const PREP = /\b(?:soaked|chopped|minced|diced|sliced|grated(?! parmesan| cheese)|shredded(?! cheese| cheddar| mozzarella| parmesan| mexican)|crushed(?! tomato| red pepper| pineapple)|peeled|trimmed|rinsed|drained|melted|softened|cooked|soft-boiled|hard-boiled|boiled|toasted|canned|leaves|each|to taste|for serving|for garnish|optional)\b/g;
+const SAME: [RegExp, string][] = [[/\bfresh coriander\b|\bcoriander leaves\b/, "cilantro"], [/\bscallions?\b/, "green onions"], [/^stock$/, "chicken broth"], [/\bstock$/, "broth"], [/^ramen$/, "ramen noodles"], [/\bfilet\b/, "fillet"], [/\bcapsicum\b/, "bell pepper"], [/^slices? of /, ""], [/^eggs?$/, "eggs"]];
 // "chicken or vegetable broth" means chicken broth; "chives or green onion" means chives.
 const KIND = /\b(broth|stock|oil|sauce|cheese|beans|vinegar|flour|sugar|milk|cream|juice|paste|powder|seasoning|bread|pasta|rice|wine|butter|sausage|tortillas|noodles)$/;
 export function searchTerm(name: string): string {
   let t = name.toLowerCase().split(",")[0].replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
-  const alts = t.split(/\s*\/\s*|\s+or\s+/);
+  const alts = t.split(/\s*\/\s*|\s+or\s+|\s*\+\s*/);
   const kind = alts.length > 1 ? alts[alts.length - 1].match(KIND)?.[1] : null;
-  t = kind && !alts[0].endsWith(kind) ? `${alts[0]} ${kind}` : alts[0];
+  t = kind && !alts[0].includes(" ") && !alts[0].endsWith(kind) ? `${alts[0]} ${kind}` : alts[0];
   t = t.replace(LEAD, "").replace(VAGUE, "").replace(PREP, " ").replace(/\s+/g, " ").trim();
   for (const [re, to] of SAME) t = t.replace(re, to).trim();
   return t || name.toLowerCase().trim();

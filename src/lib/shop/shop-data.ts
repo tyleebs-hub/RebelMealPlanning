@@ -37,24 +37,28 @@ export async function clearSampleHistory(household: string) {
 }
 export { emptyMemory };
 
-// A store's cart can't be read back, so the app remembers what it sent: a second
-// send only offers what's new, instead of doubling everything.
-export type Sent = { at: string; how?: string; items: Record<string, number> }; // line key -> count sent
+// What was sent to each store's cart, per week (see sent.ts).
+import { readSent, type Sent } from "./sent";
 export type SentMap = Record<string, Sent>; // "<week>|<store>"
 
 export const sentKey = (week: string, store: StoreId) => `${week}|${store}`;
 
 export async function loadSent(household: string): Promise<SentMap> {
   try {
-    return JSON.parse((await read(household, SENT_KEY)) ?? "{}") as SentMap;
+    const raw = JSON.parse((await read(household, SENT_KEY)) ?? "{}") as Record<string, unknown>;
+    const out: SentMap = {};
+    for (const [k, v] of Object.entries(raw)) {
+      const s = readSent(v);
+      if (s) out[k] = s;
+    }
+    return out;
   } catch {
     return {};
   }
 }
-export async function saveSent(household: string, week: string, store: StoreId, items: Record<string, number>, how?: string) {
+export async function saveSent(household: string, week: string, store: StoreId, sent: Sent) {
   const all = await loadSent(household);
-  const k = sentKey(week, store);
-  all[k] = { at: new Date().toISOString(), how, items: { ...(all[k]?.items ?? {}), ...items } };
+  all[sentKey(week, store)] = sent;
   // keep the last several weeks only
   const keep = Object.keys(all).sort().slice(-12);
   await write(household, SENT_KEY, JSON.stringify(Object.fromEntries(keep.map((x) => [x, all[x]]))));

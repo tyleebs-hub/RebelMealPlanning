@@ -11,6 +11,6 @@ export async function GET(req: NextRequest) {
 
   const state = crypto.randomUUID();
   const res = NextResponse.redirect(krogerAuthorizeUrl(req.nextUrl.origin, state));
-  res.cookies.set("kroger_state", `${state}|${home.pathname}`, { httpOnly: true, secure: true, sameSite: "lax", maxAge: 600, path: "/api/kroger" });
+  res.cookies.set("kroger_state", `${state}|${home.pathname}`, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 600, path: "/api/kroger" });
   return res;
 }

@@ -41,7 +41,7 @@ async function token(body: Record<string, string>): Promise<Token> {
     body: new URLSearchParams(body),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`Fred Meyer sign-in failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(`Fred Meyer sign-in failed (${res.status})`), { status: res.status });
   return (await res.json()) as Token;
 }
 
@@ -100,7 +100,18 @@ async function shopperAccess(household: string): Promise<string | null> {
     const next: SavedAuth = { access: t.access_token, until: Date.now() + (t.expires_in - 120) * 1000, refresh: t.refresh_token ?? saved.refresh };
     await saveSetting(household, AUTH_KEY, JSON.stringify(next));
     return next.access;
-  } catch {
+  } catch (e) {
+    // Only a refused token ends the sign-in. A hiccup at Fred Meyer, or another
+    // phone having just refreshed (the token is single-use), must not.
+    const status = (e as { status?: number }).status;
+    if (status !== 400 && status !== 401) throw e;
+    const now = await setting(household, AUTH_KEY);
+    if (now && now !== raw) {
+      try {
+        const other = JSON.parse(now) as SavedAuth;
+        if (Date.now() < other.until) return other.access;
+      } catch {}
+    }
     await saveSetting(household, AUTH_KEY, null);
     return null;
   }
@@ -197,7 +208,7 @@ export async function krogerSearch(term: string, locationId: string | null, limi
 export async function krogerByIds(ids: string[], locationId: string | null): Promise<Product[]> {
   const out: Product[] = [];
   for (let i = 0; i < ids.length; i += 50) {
-    const q = new URLSearchParams({ "filter.productId": ids.slice(i, i + 50).join(",") });
+    const q = new URLSearchParams({ "filter.productId": ids.slice(i, i + 50).join(","), "filter.limit": "50" });
     if (locationId) q.set("filter.locationId", locationId);
     out.push(...(await products(q)));
   }
@@ -211,18 +222,31 @@ export type CartResult = { ok: true } | { ok: false; reason: "signin" | "failed"
 // Adds to the shopper's Fred Meyer cart. There is no undo and no way to read
 // the cart back, so the caller keeps its own record of what was sent.
 export async function krogerAddToCart(household: string, items: { id: string; count: number }[], how: "PICKUP" | "DELIVERY"): Promise<CartResult> {
-  const access = await shopperAccess(household);
+  const unsure = "Fred Meyer didn't answer, so it's not clear whether your cart was filled. Look at your cart there before trying again.";
+  let access: string | null;
+  try {
+    access = await shopperAccess(household);
+  } catch {
+    return { ok: false, reason: "failed", message: "Fred Meyer isn't answering right now. Nothing was added. Try again in a minute." };
+  }
   if (!access) return { ok: false, reason: "signin", message: "Sign in to Fred Meyer again to send your cart." };
-  const res = await fetch(`${BASE}/cart/add`, {
-    method: "PUT",
-    headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ items: items.map((i) => ({ upc: i.id, quantity: Math.max(1, Math.ceil(i.count)), modality: how })) }),
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/cart/add`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json", Accept: "application/json" },
+      // whole numbers only: the screen already shows Fred Meyer amounts rounded up
+      body: JSON.stringify({ items: items.map((i) => ({ upc: i.id, quantity: Math.max(1, Math.ceil(i.count)), modality: how })) }),
+      cache: "no-store",
+    });
+  } catch {
+    return { ok: false, reason: "failed", message: unsure };
+  }
   if (res.status === 401 || res.status === 403) {
     await krogerDisconnect(household);
     return { ok: false, reason: "signin", message: "Sign in to Fred Meyer again to send your cart." };
   }
-  if (!res.ok) return { ok: false, reason: "failed", message: `Fred Meyer didn't take the cart (${res.status}). Check your cart there before trying again.` };
+  if (res.status >= 500) return { ok: false, reason: "failed", message: unsure };
+  if (!res.ok) return { ok: false, reason: "failed", message: `Fred Meyer didn't take the cart (${res.status}). Nothing was added.` };
   return { ok: true };
 }

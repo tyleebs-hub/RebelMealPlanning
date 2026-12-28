@@ -48,7 +48,10 @@ const EACH_OZ: [RegExp, number][] = [
   [/\blemon/, 4], [/\blime/, 2.5], [/\bjalape/, 0.6], [/\bbell pepper|\bpeppers?\b/, 6], [/\bzucchini/, 7], [/\bbanana/, 4.5],
   [/\bchicken breast/, 8], [/\bchicken thigh/, 4.5], [/\bgarlic/, 0.18], [/\bavocado/, 6], [/\bcucumber/, 10],
 ];
-const eachOz = (name: string) => EACH_OZ.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? null;
+const SMALL = /\b(cherry|grape|baby|mini|green onion|scallion|pearl)\b/;
+const eachOz = (name: string) => (SMALL.test(name.toLowerCase()) ? null : (EACH_OZ.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? null));
+
+const LIQUID = /\b(broth|stock|milk|cream|half & half|juice|water|wine|vinegar|oil|sauce|buttermilk)\b/i;
 
 export type Buy = { count: number; sure: boolean }; // sure = worked out from the sizes, not a guess of 1
 
@@ -60,6 +63,8 @@ export function howMany(need: Need, product: Product): Buy {
   // of celery about eight stalks. "6 cloves" is one head, not six.
   const u = need.unit ?? "";
   const part = /^cloves?$/i.test(u) ? 10 : /^(stalks?|ribs?)$/i.test(u) ? 8 : /^(sprigs?|leaves|leaf)$/i.test(u) ? 20 : 0;
+  // Sold by the bunch: one covers what a week of recipes asks for.
+  if (/\bbunch\b/i.test(product.size ?? "") && !/^bunch(es)?$/i.test(u)) return { count: 1, sure: true };
   if (part && !product.byWeight && (!size || size.kind === "count")) return { count: Math.max(1, Math.ceil(need.qty! / part)), sure: true };
 
   // Sold by the pound: the count is pounds.
@@ -67,12 +72,15 @@ export function howMany(need: Need, product: Product): Buy {
     const halves = (oz: number) => Math.max(0.5, Math.ceil((oz / 16) * 2) / 2);
     if (want.kind === "wt") return { count: halves(want.amount), sure: true };
     const each = want.kind === "count" ? eachOz(need.name) : null;
-    return each ? { count: halves(want.amount * each), sure: true } : { count: 1, sure: false };
+    if (each) return { count: halves(want.amount * each), sure: true };
+    // a few spoonfuls of something sold by the pound (ginger): the least you can buy
+    return { count: want.kind === "vol" && want.amount <= 4 ? 0.5 : 1, sure: false };
   }
   if (!size) return { count: want.kind === "count" && !need.unit ? Math.max(1, Math.ceil(want.amount)) : 1, sure: false };
 
   // a hair over one package isn't worth a second: a 14 oz package covers a pound
   const packs = (amount: number) => Math.max(1, Math.ceil(amount / size.amount - 0.15));
+  if (want.kind === "vol" && size.kind === "wt" && LIQUID.test(`${need.name} ${product.name}`)) return { count: packs(want.amount), sure: true };
   if (want.kind === size.kind) {
     // "3 cans" against a "15 oz" can never gets here; "3 cans" against "4 ct" does
     return { count: packs(want.amount), sure: true };
@@ -82,8 +90,8 @@ export function howMany(need: Need, product: Product): Buy {
     const each = eachOz(need.name);
     if (each) return { count: packs(want.amount * each), sure: true };
   }
-  // "3 cans of beans" against a 15 oz can: three of them
-  if (want.kind === "count" && need.unit && /^(cans?|jars?|bottles?|packages?|bags?|boxes?)$/.test(need.unit.toLowerCase())) {
+  // "3 cans of beans" against a 15 oz can: three of them ("Green chiles, 4.5 oz can" x 2 as well)
+  if (want.kind === "count" && (need.unit ? /^(cans?|jars?|bottles?|packages?|bags?|boxes?)$/.test(need.unit.toLowerCase()) : /\b(can|jar|bottle|package|box)\b/i.test(need.name))) {
     return { count: Math.max(1, Math.ceil(want.amount)), sure: true };
   }
   // A cup of something sold by weight (flour, cheese, rice): one package nearly always covers it.

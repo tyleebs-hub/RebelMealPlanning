@@ -8,7 +8,7 @@ import { currentSession } from "@/lib/session";
 import { Icon } from "@/components/Icon";
 import { ShopScreen, type ShopProps } from "@/components/shop/ShopScreen";
 import { krogerConfigured, krogerConnected, krogerStore } from "@/lib/shop/kroger";
-import { suggestExtras, usuallyHave } from "@/lib/shop/memory";
+import { extraKey, suggestExtras, usuallyHave } from "@/lib/shop/memory";
 import { loadMemory, loadSent, sentKey } from "@/lib/shop/shop-data";
 import type { Need, StoreId } from "@/lib/shop/types";
 
@@ -20,6 +20,8 @@ const FM_NOTE: Record<string, string> = {
   cancelled: "Fred Meyer sign-in was cancelled.",
   failed: "Fred Meyer sign-in didn't go through. Try again.",
 };
+
+const lastAt = (trips: { at: string }[]) => trips[trips.length - 1]?.at ?? "";
 
 export default async function ShopPage({ params, searchParams }: { params: Promise<{ start: string }>; searchParams: Promise<{ fm?: string }> }) {
   const [{ start }, { fm }] = await Promise.all([params, searchParams]);
@@ -59,14 +61,19 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
   const needs = [...built.groups.flatMap((g) => g.lines.map((l) => need(l, false))), ...built.staples.map((l) => need(l, true))];
 
   const today = todayIso(tzFor(household));
+  const onList = new Set(needs.map((n) => extraKey(n.name)));
+  const walmartPicks = walmart.picks.walmart ?? {};
   const side = (store: StoreId, m: typeof memory): ShopProps["sides"][number] => ({
     store,
     have: needs.filter((n) => usuallyHave(m, n.key)).map((n) => n.key),
-    suggestions: suggestExtras(m, today, new Set()),
+    suggestions: suggestExtras(m, today, onList),
     sent: sent[sentKey(start, store)] ?? null,
     trips: m.trips.length,
-    saved: store === "walmart" ? Object.fromEntries(Object.entries(m.picks.walmart ?? {}).map(([k, p]) => [k, { id: p.id, name: p.name, url: `https://www.walmart.com/ip/${p.id}` }])) : {},
+    // Walmart: the product saved for a line, keyed by what the line is (not its amount)
+    saved: store === "walmart" ? Object.fromEntries(Object.entries(walmartPicks).map(([k, p]) => [k, { id: p.id, name: p.name, url: `https://www.walmart.com/ip/${p.id}` }])) : {},
   });
+  // Meals with nothing to shop from: a typed-in night, or a recipe with no ingredient list.
+  const unlisted = events.filter((e) => !(byRecipe[e.recipe_id] ?? []).length).map((e) => e.title);
 
   return (
     <main className="mx-auto w-full max-w-2xl px-4 pb-40 pt-5 sm:pb-28 sm:pt-8">
@@ -75,7 +82,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
           <p className="label">{formatWeekRange(start)}</p>
           <h1 className="page-title mt-0.5">Shop</h1>
         </div>
-        <Link href={`/week/${start}/grocery`} className="link pb-1 text-sm">Paper list</Link>
+        <Link href={`/week/${start}/grocery`} className="link pb-1 text-sm">Grocery list</Link>
       </header>
 
       {needs.length === 0 ? (
@@ -89,11 +96,12 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
           key={start}
           start={start}
           needs={needs}
-          meals={events.length}
+          meals={events.length - unlisted.length}
+          unlisted={[...new Set(unlisted)]}
           main={main}
           fredMeyer={{ live, connected, store: where }}
           note={fm ? (FM_NOTE[fm] ?? null) : null}
-          first={memory.store === "walmart" || walmart.store === "walmart" ? (memory.trips.length >= walmart.trips.length ? main : "walmart") : main}
+          first={lastAt(walmart.trips.filter((t) => t.store === "walmart")) > lastAt(memory.trips.filter((t) => t.store === main)) ? "walmart" : main}
           sides={[side(main, memory), side("walmart", walmart)]}
         />
       )}

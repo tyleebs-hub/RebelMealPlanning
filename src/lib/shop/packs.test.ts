@@ -47,3 +47,19 @@ describe("parts of a thing sold whole", () => {
     expect(howMany({ ...need, qty: 14 }, { id: "g", name: "Garlic", size: "each" }).count).toBe(2);
   });
 });
+
+describe("counts that would cost money", () => {
+  const need = (name: string, qty: number, unit = "") => ({ key: `${name}|${unit}`, name, qty, unit, amount: "", from: [], staple: false });
+  it("one bunch of green onions, however many the recipe counts", () => {
+    expect(howMany(need("Green onions", 6), { id: "g", name: "Green Onions", size: "1 bunch" }).count).toBe(1);
+  });
+  it("doesn't weigh cherry tomatoes like big ones", () => {
+    expect(howMany(need("Cherry tomatoes", 20), { id: "c", name: "Cherry Tomatoes", size: "10 oz" }).count).toBe(1);
+  });
+  it("counts cups of broth against a carton sized in oz", () => {
+    expect(howMany(need("Chicken broth", 12, "cups"), { id: "b", name: "Chicken Broth", size: "32 oz" }).count).toBe(3);
+  });
+  it("buys half a pound of ginger for two teaspoons", () => {
+    expect(howMany(need("Grated ginger", 2, "tsp"), { id: "g", name: "Fresh Ginger", size: "1 lb", byWeight: true }).count).toBe(0.5);
+  });
+});

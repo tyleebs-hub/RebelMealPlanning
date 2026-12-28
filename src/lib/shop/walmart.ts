@@ -9,7 +9,7 @@ export const walmartSearchUrl = (term: string) => `https://www.walmart.com/searc
 
 // A pasted product link -> the product. "walmart.com/ip/Great-Value-Whole-Milk-1-Gallon/10450114"
 export function parseWalmartLink(text: string): Product | null {
-  const m = text.trim().match(/walmart\.com\/ip\/(?:([^/?#]+)\/)?(\d{5,14})(?:[/?#]|$)/i);
+  const m = text.match(/walmart\.com\/ip\/(?:([^/?#]+)\/)?(\d{5,14})(?![\d])/i);
   if (!m) return null;
   let name = "Walmart item";
   if (m[1]) {
